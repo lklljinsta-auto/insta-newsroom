@@ -60,11 +60,20 @@ function connect(){
   if(peer){peer=null;connection=null;}
   if(connection)return connection;
   if(location.origin!==githubOrigin||window!==window.top)return Promise.reject(Error('GitHub에서 뉴스룸을 열어 주세요.'));
+  // Remember only the browser's working connection method, never an account or its data.
+  const firstPartyUntil='newsroom.firstPartyUntil';
+  try{
+    if(Number(localStorage.getItem(firstPartyUntil))>Date.now()){
+      location.replace(service+location.hash);
+      return new Promise<Peer>(()=>{});
+    }
+  }catch{/* Storage can be disabled in private browsing. */}
   const channel=crypto.randomUUID(),frame=document.createElement('iframe');
   frame.hidden=true;frame.title='개인 Google Drive 연결';frame.referrerPolicy='no-referrer';
   frame.src=service+'?bridge='+channel;document.body.append(frame);
   return attach(channel,frame.contentWindow!,4000,()=>frame.remove(),()=>{
-    // A first-party Google navigation can reuse the session when embedding is blocked.
+    // Only skip the embedded attempt for a day, in case browser settings change.
+    try{localStorage.setItem(firstPartyUntil,String(Date.now()+86400000));}catch{}
     location.replace(service+location.hash);
   });
 }
