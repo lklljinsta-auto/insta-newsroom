@@ -9,13 +9,24 @@ const allowed=new Set(['dashboard','accounts','card','collect','configure','temp
 type Envelope={type:string;channel:string;seq?:number;method?:string;email?:string;params?:any;value?:any;error?:string};
 type Peer={window:Window;origin:string;channel:string;container:Window};
 let email:string|null=null,seq=0,peer:Peer|null=null;
+let sessionVersion=0;
+let googleOwner=native?(document.getElementById('root')?.dataset.googleOwner||''):'';
+const ownerListeners=new Set<(owner:string)=>void>();
+function updateOwner(owner:string){
+  googleOwner=owner;
+  for(const listener of ownerListeners)listener(owner);
+}
+export function watchGoogleOwner(listener:(owner:string)=>void){
+  ownerListeners.add(listener);listener(googleOwner);
+  return ()=>{ownerListeners.delete(listener);};
+}
 let connection:Promise<Peer>|null=null;
 let cancelConnection:(()=>void)|null=null;
 const pending=new Map<number,{ok:(v:any)=>void,bad:(e:Error)=>void,timer:number}>();
 function inGoogle(method:string,owner:string|null,params:any) {
   return new Promise((resolve,reject)=>{
     const g=google.script.run.withSuccessHandler(resolve).withFailureHandler((e:any)=>reject(Error(e.message||'Drive 요청 실패')));
-    if(method==='open')g.openWorkspace(owner);
+    if(method==='open')g.openWorkspace(owner,params.view);
     else if(allowed.has(method))g.deskAction(owner,method,params);
     else reject(Error('지원하지 않는 작업입니다.'));
   });
@@ -28,7 +39,7 @@ function receiveResult(event:MessageEvent){
   pending.delete(n);clearTimeout(call.timer);if(m.error)call.bad(Error(m.error));else call.ok(m.value);
 }
 if(!native)window.addEventListener('message',receiveResult);
-function attach(channel:string,container:Window,timeout:number,dispose:()=>void){
+function attach(channel:string,container:Window,timeout:number,dispose:()=>void,onTimeout?:()=>void){
   const result=new Promise<Peer>((ok,bad)=>{
     function release(){clearTimeout(timer);window.removeEventListener('message',ready);}
     function fail(){release();dispose();connection=null;cancelConnection=null;bad(Error('사용할 Google 계정으로 로그인하세요.'));}
@@ -36,9 +47,10 @@ function attach(channel:string,container:Window,timeout:number,dispose:()=>void)
       if(!isGoogle(event.origin)||!event.source||event.data?.type!=='desk-ready'||event.data.channel!==channel)return;
       const w=event.source as Window;
       // The nonce binds the otherwise opaque Google sandbox to this specific request.
-      release();peer={window:w,origin:event.origin,channel,container};cancelConnection=null;ok(peer);
+      release();if(typeof event.data.email==='string')updateOwner(event.data.email);
+      peer={window:w,origin:event.origin,channel,container};cancelConnection=null;ok(peer);
     }
-    const timer=window.setTimeout(fail,timeout);
+    const timer=window.setTimeout(()=>{fail();onTimeout?.();},timeout);
     window.addEventListener('message',ready);cancelConnection=fail;
   });
   connection=result;return result;
@@ -51,10 +63,14 @@ function connect(){
   const channel=crypto.randomUUID(),frame=document.createElement('iframe');
   frame.hidden=true;frame.title='개인 Google Drive 연결';frame.referrerPolicy='no-referrer';
   frame.src=service+'?bridge='+channel;document.body.append(frame);
-  return attach(channel,frame.contentWindow!,18000,()=>frame.remove());
+  return attach(channel,frame.contentWindow!,4000,()=>frame.remove(),()=>{
+    // A first-party Google navigation can reuse the session when embedding is blocked.
+    location.replace(service+location.hash);
+  });
 }
 // Open Google in a first-party context when the browser blocks embedded sign-in.
 export function signIn(add=false):Promise<void>{
+  sessionVersion++;updateOwner('');
   const dest=add?otherGoogleAccount:service;
   if(native||location.origin!==githubOrigin){window.open(dest,'_top');return new Promise(()=>{});}
   cancelConnection?.();peer=null;email=null;
@@ -88,7 +104,7 @@ export function startGoogleSession(render:()=>void){
       try{const value=await inGoogle(m.method,m.email||null,m.params||{});send({type:'desk-result',seq:m.seq,value});}
       catch{send({type:'desk-result',seq:m.seq,error:'개인 Drive 요청을 완료할 수 없습니다. 계정과 파일 상태를 확인하세요.'});}
     });
-    send({type:'desk-ready'});
+    send({type:'desk-ready',email:googleOwner});
     window.setTimeout(()=>{if(!accepted)render();},3500);
   });
 }
@@ -100,7 +116,9 @@ export async function rpc(method:string,params:any={}):Promise<any>{
     pending.set(n,{ok,bad,timer});p.window.postMessage({type:'desk-call',channel:p.channel,seq:n,method,email,params},p.origin);
   });
 }
-export async function openDesk(){
-  const d=await rpc('open');if(!d?.email||!d.snapshot)throw Error('Google Drive 연결 버전을 확인하세요.');
-  email=d.email;return d;
+export async function openDesk(view:'overview'|'full'='overview'){
+  const version=sessionVersion;
+  const d=await rpc('open',{view});
+  if(version!==sessionVersion)throw Error('Google 계정이 바뀌었습니다.');if(!d?.email||!d.snapshot)throw Error('Google Drive 연결 버전을 확인하세요.');
+  email=d.email;updateOwner(email!);return d;
 }

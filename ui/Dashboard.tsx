@@ -8,7 +8,7 @@ import {
   useRef,
   useState,
 } from "react";
-import { openDesk, rpc, otherGoogleAccount, chooseAccount, signIn, home } from './drive';
+import { openDesk, rpc, otherGoogleAccount, chooseAccount, signIn, watchGoogleOwner, home } from './drive';
 import { StoragePanel, AccountPanel, CardsPanel, AiPanel } from './Panels';
 import {
   Images,
@@ -379,31 +379,42 @@ function Runs({ runs }: { runs: Run[] }) {
 }
 const blankForm = { name: "", handle: "", category: "" };
 export default function Home(){
-  const [account,setAccount]=useState<any>(null),[error,setError]=useState(''),[loading,setLoading]=useState(true);
+  const [account,setAccount]=useState<any>(null);
+  const [entryError,setEntryError]=useState('');
   const attempt=useRef(0);
+  const loadAccount=useCallback(async(view:'overview'|'full')=>{
+    const id=++attempt.current;
+    setEntryError('');
+    try{
+      const data=await openDesk(view);
+      if(id===attempt.current)setAccount(data);
+    }catch(e){
+      if(id===attempt.current)setEntryError(readableError(e));
+      throw e;
+    }
+  },[]);
+  const refreshIdentity=useCallback(()=>loadAccount('full'),[loadAccount]);
+  const retry=()=>{void loadAccount(account?.overviewOnly?'full':'overview').catch(()=>{});};
   async function login(other:boolean){
     const id=++attempt.current;
-    setAccount(null);setLoading(true);setError('');
-    try{await signIn(other);if(id===attempt.current)await loadAccount();}
-    catch(e){if(id===attempt.current){setError(readableError(e));setLoading(false);}}
+    setAccount(null);setEntryError('');
+    try{
+      await signIn(other);
+      if(id===attempt.current)await loadAccount('overview');
+    }catch(e){if(id===attempt.current)setEntryError(readableError(e));}
   }
-  async function loadAccount(){
-    const id=++attempt.current;
-    setError('');setLoading(true);
-    try{const data=await openDesk();if(id===attempt.current)setAccount(data);}catch(e){if(id===attempt.current)setError(readableError(e));}finally{if(id===attempt.current)setLoading(false);}
-  }
-  useEffect(()=>{void loadAccount();},[]);
-  if(!account)return <main className="signin"><h1>인스타 자동 뉴스룸</h1>
-    <p role="status">{error||(loading?'Google 계정과 내 Drive를 확인하고 있습니다.':'사용할 Google 계정을 선택하세요.')}</p>
-    <a className="primary" href={chooseAccount} target="_top" onClick={e=>{e.preventDefault();void login(false);}}>Google 계정으로 로그인</a>
-    <a className="secondary" href={otherGoogleAccount} target="_top" onClick={e=>{e.preventDefault();void login(true);}}>다른 Google 계정으로 로그인</a>
-    {error&&<button className="secondary" onClick={loadAccount}>다시 확인</button>}</main>;
-  return <Newsroom key={account.email} account={account} refreshIdentity={loadAccount} switchAccount={()=>void login(true)}/>;
+  useEffect(()=>{void loadAccount('overview').catch(()=>{});},[loadAccount]);
+  return <Newsroom key={account?.email||'pending'} account={account} entryError={entryError}
+    refreshIdentity={refreshIdentity} retry={retry} login={login}/>;
 }
-function Newsroom({account,refreshIdentity,switchAccount}:{account:any;refreshIdentity:()=>Promise<void>;switchAccount:()=>void}){
+function Newsroom({account,entryError,refreshIdentity,retry,login}:{
+  account:any;entryError:string;refreshIdentity:()=>Promise<void>;retry:()=>void;login:(other:boolean)=>void;
+}){
+  const [googleOwner,setGoogleOwner]=useState('');
+  useEffect(()=>watchGoogleOwner(setGoogleOwner),[]);
   const [tab, setTab] = useState<Tab>("overview");
-  const [data, setData] = useState<Snapshot | null>(account.snapshot);
-  const [timer, setTimer] = useState<number | null>(account.snapshot.now);
+  const [data, setData] = useState<Snapshot | null>(account?.snapshot??null);
+  const [timer, setTimer] = useState<number | null>(account?.snapshot?.now??null);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [running, setRunning] = useState(false);
@@ -433,11 +444,12 @@ function Newsroom({account,refreshIdentity,switchAccount}:{account:any;refreshId
     }
   }, []);
   useEffect(() => {
+    if(!account?.email)return;
     const id = window.setInterval(() => {
       if (document.visibilityState === "visible") void load();
     }, 60000);
     return () => clearInterval(id);
-  }, [load]);
+  }, [load,account?.email]);
   useEffect(() => {
     const navigate = () => {
       const hash = window.location.hash.slice(1);
@@ -447,6 +459,11 @@ function Newsroom({account,refreshIdentity,switchAccount}:{account:any;refreshId
     window.addEventListener("hashchange", navigate);
     return () => window.removeEventListener("hashchange", navigate);
   }, []);
+  const needsSettings=['drive','connection','publishing','ai-settings'].includes(tab);
+  const overviewOnly=!!account?.overviewOnly;
+  useEffect(()=>{
+    if(needsSettings&&overviewOnly)void refreshIdentity().catch(()=>{});
+  },[needsSettings,overviewOnly,refreshIdentity]);
   function go(t: Tab) {
     setTab(t);
     const url = new URL(window.location.href);
@@ -604,8 +621,9 @@ function Newsroom({account,refreshIdentity,switchAccount}:{account:any;refreshId
             <strong>{sectionTitle}</strong>
           </span>
           <div className="session-actions">
-          <button className="session-user" title={account.email} onClick={() => go("ai-settings")}>{account.email}</button>
-          <a href={otherGoogleAccount} target="_top" rel="noreferrer" onClick={e=>{e.preventDefault();switchAccount();}}>다른 Google 계정으로 로그인</a>
+          {!account&&googleOwner&&<span className="session-user">{googleOwner}</span>}
+          {account&&<button className="session-user" title={account.email} onClick={() => go("ai-settings")}>{account.email}</button>}
+          <a href={otherGoogleAccount} target="_top" rel="noreferrer" onClick={e=>{e.preventDefault();login(true);}}>다른 Google 계정으로 로그인</a>
           
           <span className="dateline">
             <CalendarDays size={15} />
@@ -642,7 +660,7 @@ function Newsroom({account,refreshIdentity,switchAccount}:{account:any;refreshId
               </p>
               {tab !== "drive" && <a className="drive-location" href="#drive" onClick={e=>{e.preventDefault();go("drive");}}><Folder size={15}/>내 Drive 저장 위치</a>}
             </div>
-            {tab === "accounts" ? (
+            {!account ? null : tab === "accounts" ? (
               <button
                 className="primary"
                 onClick={() => {
@@ -669,6 +687,13 @@ function Newsroom({account,refreshIdentity,switchAccount}:{account:any;refreshId
               </button>
             ) : null}
           </div>
+          {entryError && <div className="alert" role="alert"><CircleAlert size={17}/><span>{entryError}</span>
+            <button onClick={retry}>다시 시도</button>
+            {!account&&<a href={chooseAccount} target="_top" onClick={e=>{e.preventDefault();login(false);}}>Google 계정으로 로그인</a>}
+          </div>}
+          {(!account||needsSettings&&overviewOnly) && !entryError &&
+            <p className="notice" role="status">{account?'내 Drive에서 설정을 불러오는 중입니다.':'내 Drive에서 자료를 불러오는 중입니다.'}</p>}
+          {(account||tab==="overview") && !(needsSettings&&overviewOnly) && <>
           {error &&
             tab !== "publishing" &&
             tab !== "connection" &&
@@ -696,7 +721,7 @@ function Newsroom({account,refreshIdentity,switchAccount}:{account:any;refreshId
             )}
           {tab === "overview" && (
             <>
-              {!account.root && <div className="drive-setup-notice"><span>개인 파일을 저장할 Google Drive를 연결하세요.</span><button className="secondary" onClick={() => go("drive")}>내 Google Drive 연결</button></div>}
+              {account && !account.root && <div className="drive-setup-notice"><span>개인 파일을 저장할 Google Drive를 연결하세요.</span><button className="secondary" onClick={() => go("drive")}>내 Google Drive 연결</button></div>}
               <div className="stats">
                 <Metric
                   icon={<Users size={19} />}
@@ -717,7 +742,7 @@ function Newsroom({account,refreshIdentity,switchAccount}:{account:any;refreshId
                   detail={
                     recent
                       ? "계정 " + recent.succeeded + "개 응답"
-                      : "아직 수집 전"
+                      : data ? "아직 수집 전" : ""
                   }
                 />
                 <Metric
@@ -813,7 +838,7 @@ function Newsroom({account,refreshIdentity,switchAccount}:{account:any;refreshId
                         {runState(recent).label}
                       </Stamp>
                     ) : (
-                      <Stamp>수집 전</Stamp>
+                      <Stamp>{data?"수집 전":"—"}</Stamp>
                     )}
                     <span>회차당 최대 1건 선정</span>
                   </div>
@@ -1030,6 +1055,7 @@ function Newsroom({account,refreshIdentity,switchAccount}:{account:any;refreshId
           {tab==="ai-settings" && <AiPanel data={account} refresh={refreshIdentity}/>}
           {tab==="connection" && <AccountPanel data={account} refresh={refreshIdentity}/>}
           {tab==="publishing" && <CardsPanel picks={picks} accounts={accounts} initial={productionJob} data={account} connect={()=>go("connection")}/>}
+          </>}
         </main>
       </div>
       {pick && (
