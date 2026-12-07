@@ -156,3 +156,67 @@ test('all dashboard mutations reject a different signed-in owner',()=>{
   const c=context({Session:{getEffectiveUser:()=>({getEmail:()=>'actual@example.com'})}});
   for(const action of ['accounts','configure','collect','card','templateSave']) assert.throws(()=>c.deskAction('someone@example.com',action,{}),/계정이 바뀌었습니다/);
 });
+
+test('photo preprocessing changes the source pixels through the whole frame',()=>{
+  const c=context();vm.runInContext(fs.readFileSync(__dirname+'/../apps-script/ArticlePhotos.gs','utf8'),c);
+  const original=c.bitmap_(36,24);
+  for(let i=54;i<original.bytes.length;i+=3){
+    original.bytes[i]=200;original.bytes[i+1]=55;original.bytes[i+2]=120;
+  }
+  const result=c.inkPhoto_(original.bytes);
+  assert.deepEqual([result.w,result.h],[36,24]);
+  for(let i=54;i<result.bytes.length;i+=3){
+    assert.notDeepEqual(Array.from(result.bytes.slice(i,i+3)),Array.from(original.bytes.slice(i,i+3)));
+  }
+  assert.equal(c.inkPhoto_([]),null);
+});
+
+test('article selection and private artwork proceed when no usable photo exists',()=>{
+  const cache={get:()=>null,put:()=>{}},values={};
+  const props={getProperty:k=>values[k],setProperty:(k,v)=>values[k]=v};
+  const c=context({Date,CacheService:{getUserCache:()=>cache},LockService:{getUserLock:()=>({tryLock:()=>true,releaseLock:()=>{}})},
+    DocumentApp:{openById:()=>({getBody:()=>({getText:()=>'제작 지침'})})}});
+  vm.runInContext(fs.readFileSync(__dirname+'/../apps-script/ArticlePhotos.gs','utf8'),c);
+  const now=Date.now(),story={id:'42',handle:'news',text:'확인된 기사',url:'https://x.com/news/status/42'};
+  let drafted=0,painted=0,saved;
+  const draft={slides:[{title:'기사 제목',body:''},{title:'확인된 내용',body:'상세 기사'}],caption:'기사 요약'};
+  const noop=()=>{};Object.assign(c,{
+    P_:()=>props,cleanTransfers_:noop,root_:()=>({}),cfg_:()=>({primary:'gemini',auto:false}),npCollect_:noop,
+    npSheets_:()=>({picks:{getRange:()=>({getDisplayValues:()=>[['시각','',story.id,story.handle,'100',story.text,story.url,String(now)]]})},runs:{}}),
+    npTime_:()=> '2026-12-07 12:00:00',npSlotRow_:(_t,col)=>col===1?1:0,sub_:()=>({}),readJson_:(_a,_b,v)=>v,
+    writeJson_:(_a,_b,v)=>saved=v,secrets_:()=>({gemini:'placeholder'}),instructions_:()=>'',evidence_:()=>({facts:'검증된 사실',photos:[]}),
+    usablePhotos_:()=>[],aiDraft_:()=>{drafted++;return draft;},templateInfo_:()=>({}),artworkEdition_:()=>'edition',
+    artwork_:(_a,job)=>{assert.equal(job.pick.id,story.id);assert.equal(job.photos.length,0);painted++;}
+  });
+  c.runNewsPick();
+  assert.equal(drafted,1);assert.equal(painted,1);assert.equal(saved.status,'카드 준비 완료');assert.ok(saved.artworkVerified);
+});
+
+test('both pages identify an original editorial illustration and a reprocessed source photo',()=>{
+  const c=context(),text=[],images=[];
+  const style=new Proxy({},{get:()=>()=>style});
+  c.flashType_=(_page,s)=>{text.push(s);return style;};c.flashRect_=()=>{};c.flashCrop_=(_p,b)=>images.push(b);
+  for(const [sources,legend] of [[[],'기사 이해를 돕는 일러스트'],[['ink'],'사진 재가공']]){
+    for(const page of [1,2]){
+      text.length=images.length=0;
+      c.flashPage_({getBackground:()=>style},{title:'기사 제목',body:'상세 기사'},page,sources,'출처 · @news',576,720,null,{blob:'drawn',text:[]});
+      assert.ok(text.includes(legend));assert.deepEqual(images,[sources[0]||'drawn']);
+    }
+  }
+});
+
+test('unrelated verified articles draw visibly distinct full-size illustrations',()=>{
+  const c=context();
+  for(const name of ['ArticlePhotos','StoryScene'])vm.runInContext(fs.readFileSync(__dirname+'/../apps-script/'+name+'.gs','utf8'),c);
+  const render=(id,title)=>{
+    const scene=c.storyScene_({id,text:title},[{title,body:''}]);
+    const bmp=c.editorialSceneBitmap_(scene);assert.deepEqual([bmp.w,bmp.h],[1440,960]);
+    const palette=new Set();
+    for(let y=10;y<bmp.h;y+=10)for(let x=10;x<bmp.w;x+=10){
+      const at=54+y*bmp.stride+x*3;
+      palette.add(Array.from(bmp.bytes.slice(at,at+3)).join(','));
+    }
+    assert.ok(palette.size>=4);return require('node:crypto').createHash('sha256').update(bmp.bytes).digest('hex');
+  };
+  assert.notEqual(render('1','반도체 칩셋 개발'),render('2','대법원 판결 선고'));
+});

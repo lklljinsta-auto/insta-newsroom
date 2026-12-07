@@ -13,7 +13,7 @@ function evidence_(pick){
     if(parts?.[1]==='t.co'){
       const res=UrlFetchApp.fetch(u,{followRedirects:false,muteHttpExceptions:true});
       const headers=res.getAllHeaders();const target=headers.Location||headers.location;
-      if(!target)return null;parts=urlParts_(String(target));u=String(target);
+      if(!target)continue;parts=urlParts_(String(target));u=String(target);
     }
     if(!parts||!officialHost_(parts[1].toLowerCase()))continue;
     if(/(?:^|\.)(youtube\.com|youtu\.be)$/.test(parts[1])){
@@ -59,22 +59,22 @@ function runNewsPick(){
         for(const candidate of candidates){
           if(Date.now()>=slot+NP_QUARTER)break;
           const evidence=evidence_(candidate);if(!evidence)continue;
-          const photos=usablePhotos_(evidence.photos);if(!photos.length)continue;
           draft=aiDraft_(c,keys,evidence.facts,prompt,candidate.handle);if(!draft)continue;
-          job.photos=savePhotos_(archive,candidate,photos);
+          job.photos=savePhotos_(archive,candidate,usablePhotos_(evidence.photos));
+          job.photoPolicy=PHOTO_POLICY_;
           if(candidate.id!==pick.id){
             npWrite_(tables.picks,row,[stamp,cells[1],candidate.id,'@'+candidate.handle,candidate.views,candidate.text,candidate.url,candidate.published],[4,7]);
             if(journal)tables.runs.getRange(journal,7).setNumberFormat('@').setValue(candidate.id);
           }
           job.pick=candidate;job.draft=draft;job.status='원고 완료';save();break;
         }
-        if(!draft){job.status='기사 근거와 관련 사진을 갖춘 후보 없음';save();props.setProperty('nativeDone',String(slot));return;}
+        if(!draft){job.status='확인된 사실로 기사를 작성할 후보 없음';save();props.setProperty('nativeDone',String(slot));return;}
       }
       if(!job.sent&&!job.mediaId){
-        if(!job.photos?.length){
-          const evidence=evidence_(job.pick),photos=evidence?usablePhotos_(evidence.photos):[];
-          if(!photos.length)throw Error('선정한 원문의 관련 사진을 기다립니다.');
-          job.photos=savePhotos_(archive,job.pick,photos);save();
+        if(job.photoPolicy!==PHOTO_POLICY_){
+          const existing=(job.photos||[]).map(p=>({source:p,blob:DriveApp.getFileById(private_(p.id,archive.getId())).getBlob()}));
+          job.photos=savePhotos_(archive,job.pick,existing);
+          job.photoPolicy=PHOTO_POLICY_;save();
         }
         const info=templateInfo_(folder,c.templates),edition=artworkEdition_(info,job);
         if(!job.artworkVerified||job.design!==edition){

@@ -61,10 +61,14 @@ function promptFolder_(root){
   }
   return folder;
 }
+const IMAGE_GUIDE_='기사 사진을 사용하면 사진 자체의 명암과 색조를 인쇄풍으로 재가공해 두 장 모두에 사진 재가공 표시를 한다. 원본 그대로 사용하거나 단순 자르기, 크기 변경, 문구 덧붙이기로 재가공을 대신할 수 없다. 사진이 없거나 재가공에 실패하면 확인된 내용에 맞는 설명 이미지를 직접 제작하고 ‘기사 이해를 돕는 일러스트’로 표시한다. 사진 유무로 후보를 바꾸지 않는다. 확인된 사실만으로 독립 기사를 쓸 수 없을 때 다음 후보를 검토한다.';
 function instructions_(root){
   const folder=promptFolder_(root);
   const doc=DocumentApp.openById(native_(folder,PROMPT_NAMES_,MimeType.GOOGLE_DOCS));
-  if(!doc.getBody().getText().trim())doc.getBody().setText('한국어 기사체로 FLASH REPORT 두 장을 제작한다. 표지는 원문에 관련된 사진과 큰 제목만 쓴다. 둘째 장에는 소제목과 2~3개 문단의 독립 기사를 쓴다. 검증 가능한 시점, 주체, 사실, 결과만 다룬다. 관련 사진이나 사실이 부족하면 다음 후보를 검토한다. 캡션에는 원문에 링크된 공식 유튜브 주소를 넣고 출처 매체명 (@계정)으로 끝낸다.');
+  const body=doc.getBody();
+  if(!body.getText().trim())body.setText('한국어 기사체로 FLASH REPORT 두 장을 제작한다. 표지는 원문에 관련된 사진과 큰 제목만 쓴다. 둘째 장에는 소제목과 2~3개 문단의 독립 기사를 쓴다. 검증 가능한 시점, 주체, 사실, 결과만 다룬다. 캡션에는 원문에 링크된 공식 유튜브 주소를 넣고 출처 매체명 (@계정)으로 끝낸다.');
+  body.replaceText('관련 사진이나 사실이 부족하면 다음 후보를 검토한다[.]','확인된 사실만으로 독립 기사를 쓸 수 없으면 다음 후보를 검토한다.');
+  if(!body.getText().includes(IMAGE_GUIDE_))body.appendParagraph(IMAGE_GUIDE_);
   const id=doc.getId();doc.saveAndClose();return id;
 }
 function readJson_(folder,name,defaultValue){const f=file_(folder,name);return f?JSON.parse(f.getBlob().getDataAsString('UTF-8')):defaultValue;}

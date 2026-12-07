@@ -1,4 +1,4 @@
-const FLASH_EDITION_='flash-report-3';
+const FLASH_EDITION_='flash-report-4';
 function flashRect_(slide,x,y,w,h,color,opacity){
   const shape=slide.insertShape(SlidesApp.ShapeType.RECTANGLE,x,y,w,h);
   shape.getBorder().setTransparent();
@@ -17,7 +17,26 @@ function emphasis_(range,text,color){
   const mark=text.match(/(?:\d[\d.,]*(?:년|월|일|명|건|원|%|회|시|개)?|[^\s]+(?:\s+[^\s]+)?)/);
   if(mark&&mark[0].length<text.length)range.getRange(mark.index,mark.index+mark[0].length).getTextStyle().setForegroundColor(color);
 }
-function flashPage_(slide,card,page,photos,source,w,h,layer){
+function flashVisual_(slide,photos,illustration,x,y,w,h,split){
+  if(photos.length){
+    if(split&&photos.length>1){
+      const half=(w-3)/2;flashCrop_(slide,photos[0],x,y,half,h);flashCrop_(slide,photos[1],x+half+3,y,half,h);
+    }else flashCrop_(slide,photos[0],x,y,w,h);
+  }else{
+    if(!illustration)throw Error('기사 설명 이미지가 준비되지 않았습니다.');
+    flashCrop_(slide,illustration.blob,x,y,w,h);
+    const scale=Math.max(w/960,h/640),ox=x+(w-960*scale)/2,oy=y+(h-640*scale)/2;
+    for(const [kind,color,tx,ty,tw,ts,txt] of illustration.text){
+      const left=ox+tx*scale,top=oy+ty*scale,size=ts*scale;
+      if(left>=x&&top>=y&&left<x+w-10&&top+size*1.45<y+h)
+        flashType_(slide,txt,left,top,Math.min(tw*scale,x+w-left),size*1.6,size,true,color);
+    }
+  }
+  const label=photos.length?'사진 재가공':'기사 이해를 돕는 일러스트',width=photos.length?94:156;
+  flashRect_(slide,x+w-width-7,y+7,width,23,'#172535',.91);
+  flashType_(slide,label,x+w-width-5,y+7,width-2,24,11,true,'#FFFFFF');
+}
+function flashPage_(slide,card,page,photos,source,w,h,layer,illustration){
   const paper=layer?.palette?.paper||'#EEECE4',dark=layer?.palette?.dark||'#191D21',white='#FCFAF4';
   const amber=layer?.palette?.accent||'#FFC14F',orange=layer?.palette?.accent||'#FF9D3F';
   const m=w*.024,inner=w-2*m;
@@ -29,7 +48,7 @@ function flashPage_(slide,card,page,photos,source,w,h,layer){
     flashRect_(slide,w-61,15,43,39,'#C73C3C');
     flashType_(slide,'FR',w-60,12,47,42,21,true,dark);
     flashRect_(slide,m,h*.121,inner,h*.857,dark,layer?.background ? .76 : 1);
-    flashCrop_(slide,photos[0],m,h*.121,inner,h*.62);
+    flashVisual_(slide,photos,illustration,m,h*.121,inner,h*.62,false);
     for(let i=0;i<18;i++)flashRect_(slide,m,h*(.44+i*.01675),inner,h*.01675+0.35,dark,(i+1)/18);
     const title=card.title.trim();
     const letters=title.replace(/\s/g,'').length;
@@ -42,9 +61,7 @@ function flashPage_(slide,card,page,photos,source,w,h,layer){
     flashType_(slide,'FLASH REPORT / NEWS BRIEFING',m,8,inner,33,16,true,dark);
     flashRect_(slide,m,h*.075,inner,h*.905,dark,layer?.background ? .81 : 1);
     const top=h*.075,photoH=h*.359;
-    if(photos.length>1){
-      const half=(inner-3)/2;flashCrop_(slide,photos[0],m,top,half,photoH);flashCrop_(slide,photos[1],m+half+3,top,half,photoH);
-    }else flashCrop_(slide,photos[0],m,top,inner,photoH);
+    flashVisual_(slide,photos,illustration,m,top,inner,photoH,true);
     const title=card.title.trim(),t=flashType_(slide,title,m+14,h*.455,inner-28,h*.108,title.length>23?20:23,true,white);
     emphasis_(t,title,amber);
     const body=card.body.trim();const article=flashType_(slide,body,m+14,h*.575,inner-30,h*.312,body.length>168?14:16,false,white);
@@ -73,8 +90,8 @@ function artworkEdition_(info,job){
   return FLASH_EDITION_+'-'+Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256,spec,Utilities.Charset.UTF_8).map(n=>(n&255).toString(16).padStart(2,'0')).join('').slice(0,32);
 }
 function artwork_(folder,job,save,info,edition){
-  if(!job.photos?.length||job.draft.slides.length!==2)throw Error('표지·본문 두 장과 검증된 기사 사진이 필요합니다.');
-  const photos=job.photos.map(p=>DriveApp.getFileById(private_(p.id,folder.getId())).getBlob());
+  if(job.draft.slides.length!==2||job.photoPolicy!==PHOTO_POLICY_||(job.photos||[]).some(p=>p.treatment!==PHOTO_POLICY_))throw Error('원고 두 장과 기사 이미지 재가공 상태를 확인하세요.');
+  const photos=(job.photos||[]).map(p=>DriveApp.getFileById(private_(p.id,folder.getId())).getBlob());
   if(!job.deck||job.design!==edition){
     const layers=templateLayers_(info);
     const pptx='application/vnd.openxmlformats-officedocument.presentationml.presentation';
@@ -84,9 +101,14 @@ function artwork_(folder,job,save,info,edition){
     const deck=SlidesApp.openById(id),old=deck.getSlides();
     const w=deck.getPageWidth(),h=deck.getPageHeight();
     if(Math.abs(w/h-0.8)>0.01)throw Error('카드 편집본 비율 확인 필요');
+    let illustration;
+    if(!photos.length){
+      const scene=storyScene_(job.pick,job.draft.slides);
+      illustration={blob:bitmapPng_(editorialSceneBitmap_(scene)),text:scene.primitives.filter(p=>p[0]==='text')};
+    }
     for(const [i,card] of job.draft.slides.entries()){
       const slide=deck.appendSlide(SlidesApp.PredefinedLayout.BLANK);
-      flashPage_(slide,card,i+1,photos,'출처 · @'+job.pick.handle,w,h,layers[i]);
+      flashPage_(slide,card,i+1,photos,'출처 · @'+job.pick.handle,w,h,layers[i],illustration);
     }
     old.forEach(s=>s.remove());deck.saveAndClose();job.deck=id;job.design=edition;job.images=[];job.artworkVerified=false;save();
   }
