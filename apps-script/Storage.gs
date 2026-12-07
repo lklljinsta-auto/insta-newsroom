@@ -105,12 +105,11 @@ function saveSecrets_(settings,secrets){
 }
 function legacy_(folder){return folder.getFilesByName('인스타 뉴스룸 · 개인 예약 작업 연결').hasNext();}
 function installDriveLink_(book){
-  const url=ScriptApp.getService().getUrl();
-  if(!url||!/^https:\/\/script\.google\.com\/macros\/s\/[A-Za-z0-9_-]+\/exec$/.test(url))return;
+  const url=DESK_HOME_;
   const tab=book.getSheetByName('내 드라이브')||book.insertSheet('내 드라이브');
   const last=tab.getLastRow(),hit=last?tab.getRange(1,1,last,1).createTextFinder('뉴스룸 바로가기').matchEntireCell(true).findNext():null;
   const row=hit?hit.getRow():last+1;
-  const cell=tab.getRange(row,2),formula='=HYPERLINK("'+url+'","Google에서 뉴스룸 열기")';
+  const cell=tab.getRange(row,2),formula='=HYPERLINK("'+url+'","뉴스룸 열기")';
   if(!hit)tab.getRange(row,1).setValue('뉴스룸 바로가기');
   if(cell.getFormula()!==formula)cell.setFormula(formula);
 }
@@ -120,7 +119,15 @@ function setup_(){
   let t=npTimers_()[0];if(!t)t=ScriptApp.newTrigger('runNewsPick').timeBased().everyMinutes(1).create();
   P_().setProperty('NP_TIMER_ID',t.getUniqueId());
 }
-function doGet(){return HtmlService.createHtmlOutputFromFile('Workspace').setTitle(ROOT_NAME_).addMetaTag('viewport','width=device-width, initial-scale=1');}
+const DESK_HOME_='https://lklljinsta-auto.github.io/insta-newsroom/';
+function doGet(e){
+  const nonce=String(e?.parameter?.bridge||'');
+  const bridge=/^[a-f0-9-]{36}$/.test(nonce);
+  const html=HtmlService.createHtmlOutputFromFile('Workspace').getContent()
+    .replace('__DESK_CHANNEL__',bridge?nonce:'');
+  const out=HtmlService.createHtmlOutput(html).setTitle(ROOT_NAME_).addMetaTag('viewport','width=device-width, initial-scale=1');
+  return bridge?out.setXFrameOptionsMode(HtmlService.XFrameOptionsMode.ALLOWALL):out;
+}
 function openWorkspace(expectedEmail){
   const email=Session.getEffectiveUser().getEmail();
   if(!email)throw Error('Google 계정을 확인할 수 없습니다. 다른 Google 계정으로 로그인하세요.');
@@ -132,6 +139,10 @@ function openWorkspace(expectedEmail){
     let templates,templateError='';
     try{maintainLegacyTemplateCache_(f,b,c);}catch(e){templateError='기존 타이머의 템플릿 동기화 대기 중입니다.';}
     try{templates=templateInfo_(f,c.templates);}catch(e){templateError=String(e.message||'저장된 템플릿 폴더를 확인하세요.');}
-    return {templates:templates||null,templateError:templateError||'',templateSettings:c.templates||{},legacy:legacy_(f)&&!P_().getProperty('nativeCutover'),choices:AI_,menu:MENU_,root:f.getUrl(),email,runs:tab(tabs.runs),picks:tab(tabs.picks),accounts:tab(tabs.accounts),cards:sub_(f,'카드뉴스').getUrl(),promptFolder:promptFolder_(f).getUrl(),prompt:DocumentApp.openById(instructions_(f)).getUrl(),primary:c.primary,models:c.models||{},registered:Object.keys(p).filter(x=>['openrouter','gemini','groq'].includes(x)),instagram:c.username||'',auto:!!c.auto};
+    const legacy=legacy_(f)&&!P_().getProperty('nativeCutover');
+    const archive=legacy?readJson_(sub_(f,'설정'),'뉴스룸 설정.json',null):null;
+    const prior=archive?{instagram:archive.instagram?.username||'',auto:!!archive.instagram?.autoPublish,
+      provider:archive.ai?.provider||'',model:archive.ai?.model||'',registered:(archive.ai?.registered||[]).map(a=>typeof a==='string'?a:a.provider).filter(Boolean)}:null;
+    return {settingsFolder:sub_(f,'설정').getUrl(),snapshot:deskSnapshot_(b,f,legacy),archived:prior,templates:templates||null,templateError:templateError||'',templateSettings:c.templates||{},legacy,choices:AI_,menu:MENU_,root:f.getUrl(),email,runs:tab(tabs.runs),picks:tab(tabs.picks),accounts:tab(tabs.accounts),cards:sub_(f,'카드뉴스').getUrl(),promptFolder:promptFolder_(f).getUrl(),prompt:DocumentApp.openById(instructions_(f)).getUrl(),primary:c.primary,models:c.models||{},registered:Object.keys(p).filter(x=>['openrouter','gemini','groq'].includes(x)),instagram:c.username||'',auto:!!c.auto};
   });
 }

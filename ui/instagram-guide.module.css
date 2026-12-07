@@ -1,0 +1,77 @@
+.rows {
+  list-style: none;
+  margin: .65rem 0;
+  padding: 0;
+}
+.rows > li {
+  display: flex;
+  align-items: baseline;
+  gap: .75rem;
+  margin: .4rem 0;
+  padding: .2rem 0;
+  scroll-margin: 5rem;
+  font-size: 1rem;
+}
+.rows > li:focus {
+  outline: 2px solid #375dd0;
+  border-radius: 4px;
+}
+.number {
+  flex: 0 0 2.35rem;
+  color: #344e9e;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+.rows strong, .rows small {
+  display: block;
+  overflow-wrap: anywhere;
+}
+.rows small, .details small {
+  font-size: .875rem;
+  color: var(--muted);
+}
+.rows small { margin-top: .12rem; }
+.jump {
+  display: inline;
+  color: #284eab;
+  text-decoration: underline;
+  text-underline-offset: .16em;
+  font: inherit;
+}
+.branch { margin: .6rem 0; }
+.details p { margin-top: .45rem; }
+.details {
+  margin-top: .65rem;
+  border: 1px solid var(--line);
+  border-radius: .45rem;
+  padding: .6rem .8rem;
+  max-width: 52rem;
+}
+.details summary {
+  cursor: pointer;
+  color: #284eab;
+  font-weight: 640;
+  font-size: .89rem;
+}
+.screen {
+  display: block;
+  margin-top: .75rem;
+  width: auto;
+  max-width: 100%;
+  height: auto;
+}
+
+.walk { padding: 1.25rem; }
+.walk > small { font-size: .9rem; color: var(--muted); }
+.walk > h3 { margin: .45rem 0; font-size: 1.3rem; line-height: 1.4; overflow-wrap: anywhere; }
+.walk > p { margin: .35rem 0; line-height: 1.6; }
+.walk > a, .walk > button { margin-block: .5rem; }
+.capture { position: relative; margin: 1rem 0; border: 1px solid var(--line); }
+.capture img { width: 100%; height: auto; display: block; }
+.capture span { position: absolute; box-sizing: border-box; border: 3px solid #c43817; border-radius: 4px; pointer-events: none; }
+.choices { display: grid; gap: .45rem; max-width: 35rem; margin-top: 1rem; }
+.choices button { white-space: normal; text-align: left; justify-content: flex-start; }
+.controls { display: flex; flex-wrap: wrap; gap: .7rem; align-items: center; margin-top: 1rem; }
+.controls:empty { display: none; }
+.reference { border-top: 1px solid var(--line); }
+.reference > summary { padding: .95rem 1.25rem; cursor: pointer; font-weight: 650; }

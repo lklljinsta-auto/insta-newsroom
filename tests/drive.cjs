@@ -3,7 +3,7 @@ const assert=require('node:assert/strict');
 const fs=require('node:fs'),vm=require('node:vm');
 function context(extra={}){
   const c=vm.createContext(extra);
-  for(const f of ['Storage','Collection','Production','Pipeline','Artwork','Publishing','CardTemplates'])vm.runInContext(fs.readFileSync(__dirname+'/../apps-script/'+f+'.gs','utf8'),c);
+  for(const f of ['Storage','Desk','Collection','Production','Pipeline','Artwork','Publishing','CardTemplates'])vm.runInContext(fs.readFileSync(__dirname+'/../apps-script/'+f+'.gs','utf8'),c);
   return c;
 }
 test('same privacy check rejects shared, trashed, foreign and misplaced resources',()=>{
@@ -18,18 +18,19 @@ test('every newly created Workspace file has the requesting user folder as paren
   c.native_(folder(),['수집 기록'],'google-sheet');user='two';c.native_(folder(),['수집 기록'],'google-sheet');assert.deepEqual(calls,['one','two']);
 });
 test('ending a slot or disabling auto cannot send media',()=>{
-  const c=context();assert.equal(c.deliver_({auto:false},'token',{}, {},()=>{}),false);
-  assert.equal(c.deliver_({auto:true,igId:'1'},'token',{}, {slot:0},()=>{}),false);
+  const c=context();assert.equal(c.deliver_({auto:false},'test-placeholder',{}, {},()=>{}),false);
+  assert.equal(c.deliver_({auto:true,igId:'1'},'test-placeholder',{}, {slot:0},()=>{}),false);
 });
 test('uncertain remote publish can only be reconciled, never sent again',()=>{
   let calls=0;const c=context();c.graph_=(_l,_t,path,args,post)=>{calls++;assert.equal(post,undefined);assert.equal(path,'container');return {status_code:'IN_PROGRESS'};};
-  assert.equal(c.deliver_({auto:true,igId:'7'},'token',{}, {slot:Date.now(),sent:true,parent:'container'},()=>{}),false);
+  assert.equal(c.deliver_({auto:true,igId:'7'},'test-placeholder',{}, {slot:Date.now(),sent:true,parent:'container'},()=>{}),false);
   assert.equal(calls,1);
 });
-test('runtime has no GitHub or old newsroom network destinations',()=>{
-  for(const f of ['Storage','Collection','Production','Pipeline','Publishing','Artwork','CardTemplates','Workspace']){
+test('background collection and personal data never use GitHub storage',()=>{
+  for(const f of ['Storage','Desk','Collection','Production','Pipeline','Publishing','Artwork','CardTemplates','Workspace']){
     const s=fs.readFileSync(__dirname+'/../apps-script/'+f+(f==='Workspace'?'.html':'.gs'),'utf8');
-    assert.doesNotMatch(s,/https?:\/\/[^\s'"]*(?:github\.com|github\.io|githubusercontent\.com|chatgpt\.site)/i);
+    const code=s.replace("https://lklljinsta-auto.github.io/insta-newsroom/","");
+    assert.doesNotMatch(code,/https?:\/\/[^\s'"]*(?:github\.com|github\.io|githubusercontent\.com|chatgpt\.site)/i);
   }
 });
 test('FLASH REPORT cover has no body and detail page uses the body and photographs',()=>{
@@ -77,7 +78,7 @@ test('private template folder URL and human path resolve to existing folders onl
   const children=new Map(),folders=new Map();
   function folder(name,id,parent){const item={getId:()=>id,getFoldersByName:n=>{let child=children.get(id+'/'+n);return {hasNext:()=>!!child,next:()=>{const hit=child;child=null;return hit;}};}};
     children.set(parent+'/'+name,item);folders.set(id,item);return item;}
-  const home=folder('home','my-home',''),root=folder('인스타 자동 뉴스룸','my-news',home.getId()),child=folder('크리에이티브','df4k26vTyIaQ7jty3JJHF1y',root.getId());
+  const home=folder('home','my-home',''),root=folder('인스타 자동 뉴스룸','my-news',home.getId()),child=folder('크리에이티브','SYNTHETIC_FOLDER_FOR_UNIT_TESTS',root.getId());
   const c=context({DriveApp:{getRootFolder:()=>home,getFolderById:id=>folders.get(id)}});let checked=0;c.private_=id=>{checked++;return id;};
   assert.equal(c.templateFolder_(root,'내 드라이브/인스타 자동 뉴스룸/크리에이티브'),child);
   assert.equal(c.templateFolder_(root,'https://drive.google.com/drive/u/0/folders/'+child.getId()+'?usp=sharing'),child);
@@ -105,14 +106,14 @@ test('edition changes by private content revision and explicit mode; old verifie
   const first=c.artworkEdition_(info,job);item.revision='two';assert.notEqual(c.artworkEdition_(info,job),first);
   item.revision='one';info.format='reference';assert.notEqual(c.artworkEdition_(info,job),first);
   let meta=0;c.graph_=()=>meta++;
-  assert.throws(()=>c.deliver_({auto:true,igId:'1'},'secret',{}, {slot:Date.now(),design:'flash-report-2',artworkVerified:true},()=>{}),/다시 제작/);
+  assert.throws(()=>c.deliver_({auto:true,igId:'1'},'test-placeholder',{}, {slot:Date.now(),design:'flash-report-2',artworkVerified:true},()=>{}),/다시 제작/);
   assert.equal(meta,0);
 });
 
 test('existing Meta receipt is final even if a legacy record lacks its sent flag',()=>{
   const c=context();c.cleanTransfers_=()=>{};c.graph_=()=>assert.fail('a confirmed receipt must not publish');
   const job={slot:Date.now(),mediaId:'123456'};
-  assert.equal(c.deliver_({auto:true,igId:'7'},'token',{},job,()=>{}),true);
+  assert.equal(c.deliver_({auto:true,igId:'7'},'test-placeholder',{},job,()=>{}),true);
   assert.equal(job.status,'게시 완료');
 });
 
@@ -127,13 +128,30 @@ test('opening a newsroom validates the Google session before accessing Drive',()
   assert.throws(()=>c.openWorkspace(null),/Google 계정을 확인/);
 });
 
-test('workspace startup opens immediately with one server request',()=>{
-  const html=fs.readFileSync(__dirname+'/../apps-script/Workspace.html','utf8');
-  const elements=new Map(),calls=[];
-  const server={withSuccessHandler(){return this;},withFailureHandler(){return this;},
-    openWorkspace(account){calls.push(account);}};
-  const document={getElementById(id){if(!elements.has(id))elements.set(id,{elements:{provider:{}}});return elements.get(id);}};
-  vm.runInNewContext(html.match(/<script>([\s\S]*?)<\/script>/)[1],{google:{script:{run:server}},document});
-  assert.deepEqual(calls,[null]);
-  assert.doesNotMatch(html,/이 계정으로 뉴스룸 열기/);
+test('both entry points load the shared dashboard, with no second confirmation',()=>{
+  const html=fs.readFileSync(__dirname+'/../apps-script/Workspace.html','utf8').replace('__DESK_CHANNEL__','');
+  const appended=[];
+  const document={createElement:()=>({}),head:{append:e=>appended.push(e)},body:{append:e=>appended.push(e)}};
+  vm.runInNewContext(html.match(/<script>([\s\S]*?)<\/script>/)[1],{document});
+  const index=fs.readFileSync(__dirname+'/../docs/index.html','utf8');
+  for(const asset of ['newsroom.css','desk.css','desk.js']){
+    assert.ok(appended.some(e=>(e.href||e.src).endsWith('/'+asset)));assert.ok(index.includes('./'+asset));
+  }
+  assert.doesNotMatch(html,/이 계정으로 뉴스룸 열기|기존 수집 타이머/);
+});
+test('Drive messages require our parent, origin and channel',()=>{
+  const nonce='00000000-0000-4000-8000-000000000000';
+  const html=fs.readFileSync(__dirname+'/../apps-script/Workspace.html','utf8').replace('__DESK_CHANNEL__',nonce);
+  const replies=[],calls=[];let listener;
+  const top={postMessage:(v,target)=>replies.push({v,target})};
+  const server={withSuccessHandler(){return this},withFailureHandler(){return this},openWorkspace:email=>calls.push(email)};
+  vm.runInNewContext(html.match(/<script>([\s\S]*?)<\/script>/)[1],{URL,google:{script:{run:server}},window:{top,addEventListener:(_,handler)=>listener=handler}});
+  const origin='https://lklljinsta-auto.github.io';
+  const data={type:'desk-call',channel:nonce,seq:1,method:'open',email:null};
+  for(const e of [{origin:'https://example.org',source:top,data},{origin,source:{},data},{origin,source:top,data:{...data,channel:'wrong'}}])listener(e);
+  assert.equal(calls.length,0);listener({origin,source:top,data});assert.deepEqual(calls,[null]);assert.equal(replies[0].target,origin);
+});
+test('all dashboard mutations reject a different signed-in owner',()=>{
+  const c=context({Session:{getEffectiveUser:()=>({getEmail:()=>'actual@example.com'})}});
+  for(const action of ['accounts','configure','collect','card','templateSave']) assert.throws(()=>c.deskAction('someone@example.com',action,{}),/계정이 바뀌었습니다/);
 });

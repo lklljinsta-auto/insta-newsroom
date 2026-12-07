@@ -126,6 +126,7 @@ function npCollect_(installing) {
     return;
   }
   const batch = npFetch_(npHandles_(sheets.accounts), started, slot);
+  writeJson_(sub_(root_(),'설정'),'최근 회차 후보.json',{slot,posts:batch.visible.slice(0,20)});
   const count = sheets.picks.getLastRow() - 1;
   const seen = new Set(count > 0 ? sheets.picks.getRange(2, 3, count, 1).getDisplayValues().map(function (r) { return r[0]; }) : []);
   const candidates = batch.visible.filter(function (p) { return !seen.has(p.id); });

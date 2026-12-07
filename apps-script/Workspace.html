@@ -1,72 +1,27 @@
-<!doctype html><html lang="ko"><head><meta charset="UTF-8"><base target="_top">
-<style>
-*{box-sizing:border-box}body{margin:0;background:#f5f7fb;color:#17243a;font:16px/1.6 system-ui,sans-serif}main{max-width:900px;margin:6vh auto;padding:0 22px}header,p{margin:0 0 12px}h1{font-size:clamp(28px,5vw,42px);letter-spacing:-.055em;margin:0}h2{font-size:21px;margin:0 0 12px}section{background:white;border:1px solid #dbe1ea;border-radius:12px;padding:22px;margin:16px 0}nav{display:flex;flex-wrap:wrap;gap:10px}nav a,button{padding:9px 14px;border-radius:7px;background:#204bb6;color:white;border:0;font:inherit;text-decoration:none;cursor:pointer}label{display:block;margin:10px 0}input:not([type=checkbox]),select{border:1px solid #a8b3c1;border-radius:5px;padding:8px;width:100%;max-width:500px;display:block}button:disabled{opacity:.5}#status{color:#374762}a{color:#1647ad}small{display:block;color:#465771}form{margin-bottom:24px} [hidden]{display:none!important}
-</style></head><body><main><header><h1>인스타 자동 뉴스룸</h1><p id="identity"></p><a href="https://accounts.google.com/AddSession?hl=ko&amp;continue=https%3A%2F%2Fscript.google.com%2Fmacros%2Fs%2FAKfycbx-tFCNPrKBTypFOe9UT2jQAC4Ncc9qrH7OEOOlFVDgmo0ASaOYblTB1MZ9qQJiNWqw%2Fexec%3Fchoose%3D1" target="_top" rel="noreferrer">다른 Google 계정으로 로그인</a></header><p id="status" role="status">Google 계정 확인 중…</p>
-<div hidden id="workspace"><section><h2>내 뉴스룸</h2><nav id="links"></nav></section>
-<section id="legacyNote" hidden><h2>기존 수집 타이머</h2><p>기존 뉴스룸 자료를 열었습니다. 수집과 게시가 겹치지 않도록 기존 타이머를 중지한 뒤 새 타이머로 전환하세요.</p><label><input type="checkbox" id="stopped"> 기존 타이머를 중지했습니다.</label><button id="cutover">이 Drive에서 수집 시작</button></section>
-<section id="templates"><h2>카드뉴스 템플릿</h2><form id="templateForm">
-<label>내 드라이브 템플릿 폴더<input id="templatePath" placeholder="Drive 폴더 주소 또는 내 드라이브/폴더/하위 폴더"></label>
-<small>비워 두면 뉴스룸의 프롬프트 폴더를 사용합니다. 본인만 접근할 수 있는 JPG·PNG 이미지를 읽습니다.</small>
-<button type="button" id="scanTemplate">폴더 불러오기</button> <a id="openTemplate" target="_blank" rel="noopener" hidden>폴더 열기</a>
-<p id="templateFound" role="status"></p>
-<label>표지 양식<select id="coverFile"></select></label><label>본문 양식<select id="bodyFile"></select></label>
-<label>이미지 적용 방식<select id="templateFormat"><option value="auto">자동 · 가로로 긴 양식은 예시로 읽기</option>
-<option value="background">배경 · 내 이미지를 직접 사용</option><option value="reference">예시 · 이미지 색상과 두 장짜리 기사 배치 사용</option></select></label>
-<button id="saveTemplate">템플릿 설정 저장</button></form></section>
-<section><h2>AI 설정</h2><p id="registered"></p><form id="ai">
-<label>원고 제작 서비스<select name="provider"></select></label><label>무료 모델<select name="model"></select></label>
-<label>API 키<input type="password" name="key" autocomplete="new-password" placeholder="키를 새로 등록하거나 교체할 때 입력"></label>
-<label><input name="free" type="checkbox"> 이 키는 유료 결제가 비활성화된 무료 계정의 키입니다.</label>
-<button>AI 설정 저장</button></form></section>
-<section><h2>인스타 계정 연동</h2><p id="connected"></p><form id="ig">
-<label>게시 계정 사용자 이름<input name="username" required></label><label>Meta에서 토큰을 발급한 화면<select name="login"><option value="unified">API setup with Unified login</option><option value="instagram">API setup with Instagram login</option></select></label>
-<label>액세스 토큰<input name="token" type="password" autocomplete="new-password" required></label><button>계정 연결</button></form>
-<p id="automatic"></p><button id="toggle"></button></section></div>
+<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="referrer" content="no-referrer"><title>인스타 자동 뉴스룸</title></head><body><div id="root"></div>
 <script>
-const by=id=>document.getElementById(id);
-let data;
-function fail(error){by('status').textContent=error.message||'저장에 실패했습니다.'; busy(false);}
-function busy(flag){for(const b of document.querySelectorAll('button'))b.disabled=flag;}
-function reload(){
- by('status').textContent='내 드라이브를 여는 중입니다.';
- google.script.run.withSuccessHandler(draw).withFailureHandler(fail).openWorkspace(data?.email ?? null);
-}
-function option(list,x){const o=document.createElement('option');o.value=o.textContent=x;list.add(o);}
-function models(){const f=by('ai').elements;f.model.replaceChildren();data.choices[f.provider.value].forEach(x=>option(f.model,x));if(data.models[f.provider.value])f.model.value=data.models[f.provider.value];}
-function draw(d){data=d;by('identity').textContent=d.email;by('status').textContent='연결된 저장 위치 · 내 드라이브 / 인스타 자동 뉴스룸';by('workspace').hidden=false;
- const nav=by('links');nav.replaceChildren();for(const [label,url] of [[d.menu[0],d.runs],[d.menu[1],d.picks],[d.menu[2],d.accounts],[d.menu[3],d.cards],['프롬프트 폴더',d.promptFolder],['제작 지침',d.prompt],['내 드라이브 폴더',d.root]]){
- const a=document.createElement('a');a.textContent=label;a.href=url;a.target='_blank';a.rel='noopener';nav.append(a);}
- by('templatePath').value=d.templateSettings?.folder?'https://drive.google.com/drive/folders/'+d.templateSettings.folder:'';
- templateOptions(d.templates||{files:[],error:d.templateError},d.templateSettings||{});
- if(d.templates&&d.templateError)by('templateFound').textContent+=' · '+d.templateError;
- by('legacyNote').hidden=!d.legacy;const f=by('ai').elements;f.provider.replaceChildren();Object.keys(d.choices).forEach(x=>option(f.provider,x));f.provider.value=d.primary;models();f.key.value='';f.free.checked=false;
- by('registered').textContent='등록한 서비스 · '+(d.registered.join(', ')||'없음');by('connected').textContent=d.instagram?'연결된 계정 · @'+d.instagram:'연결된 계정 없음';
- by('ig').elements.token.value='';by('automatic').textContent=d.auto?'자동 게시 중':'자동 게시 중지';by('toggle').textContent=d.auto?'자동 게시 중지':'자동 게시 시작';busy(false);by('toggle').disabled=!d.instagram;}
-let scannedPath='';
-function templateOptions(info,settings){
- const files=info.files||[],counts=new Map();
- for(const f of files)counts.set(f.name,(counts.get(f.name)||0)+1);
- for(const [role,id] of [['cover','coverFile'],['body','bodyFile']]){
-   const sel=by(id);sel.replaceChildren();
-   function add(value,label){const o=document.createElement('option');o.value=value;o.textContent=label;sel.add(o);}
-   add('','자동 선택');add('default','기본 FLASH REPORT');
-   for(const f of files)add(f.id,f.name+(counts.get(f.name)>1?' · '+f.id.slice(-6):''));
-   sel.value=[...sel.options].some(o=>o.value===settings[role])?settings[role]:'';
- }
- by('templateFormat').value=settings.format||'auto';by('openTemplate').hidden=!info.url;if(info.url)by('openTemplate').href=info.url;
- by('templateFound').textContent=info.error||(!files.length?'이미지가 없어 기본 FLASH REPORT를 사용합니다.':'찾은 이미지 '+files.length+'개 · '+files.map(f=>f.name).join(', '));
- scannedPath=info.error?null:by('templatePath').value.trim();
- if(!info.error&&files.length)by('templateFound').textContent+=' · 자동 순서: 최근 수정한 이미지부터';
-}
-by('scanTemplate').onclick=()=>{const path=by('templatePath').value.trim();busy(true);
- google.script.run.withSuccessHandler(info=>{busy(false);if(by('templatePath').value.trim()===path)templateOptions(info,{});}).withFailureHandler(fail).previewTemplateFolder(path);};
-by('templateForm').onsubmit=e=>{e.preventDefault();const folder=by('templatePath').value.trim();
- const keepRoles=folder===scannedPath;
- busy(true);google.script.run.withSuccessHandler(reload).withFailureHandler(fail).saveTemplateSettings({folder,cover:keepRoles?by('coverFile').value:'',body:keepRoles?by('bodyFile').value:'',format:by('templateFormat').value});};
-function save(v){busy(true);by('status').textContent='저장 중입니다.';google.script.run.withSuccessHandler(reload).withFailureHandler(fail).configure(v);}
-by('ai').elements.provider.onchange=models;
-by('ai').onsubmit=e=>{e.preventDefault();const f=e.target.elements;save({action:'ai',provider:f.provider.value,model:f.model.value,key:f.key.value,free:f.free.checked});};
-by('ig').onsubmit=e=>{e.preventDefault();const f=e.target.elements;save({action:'instagram',login:f.login.value,username:f.username.value,token:f.token.value});};
-by('cutover').onclick=()=>{if(by('stopped').checked)save({action:'cutover',legacyStopped:true});else by('status').textContent='기존 타이머 중지 여부를 확인하세요.';};
-by('toggle').onclick=()=>save({action:'auto',enabled:!data.auto});reload();
-</script></main></body></html>
+(() => {
+  const home='https://lklljinsta-auto.github.io/insta-newsroom/';
+  const channel='__DESK_CHANNEL__';
+  if (!channel) {
+    const base=document.createElement('base');base.href=home;document.head.append(base);
+    for(const file of ['newsroom.css','desk.css']){
+      const css=document.createElement('link');css.rel='stylesheet';css.href=home+file;document.head.append(css);
+    }
+    const script=document.createElement('script');script.src=home+'desk.js';document.body.append(script);
+    script.onerror=()=>{const link=document.createElement('a');link.href=home;link.target='_top';link.textContent='GitHub에서 뉴스룸 열기';document.getElementById('root').append(link);};
+    return;
+  }
+  const origin=new URL(home).origin;
+  function reply(message){window.top.postMessage({...message,channel},origin);}
+  window.addEventListener('message',event=>{
+    const m=event.data;
+    if(event.origin!==origin||event.source!==window.top||!m||m.channel!==channel||m.type!=='desk-call'||!Number.isSafeInteger(m.seq))return;
+    const runner=google.script.run.withSuccessHandler(value=>reply({type:'desk-result',seq:m.seq,value})).withFailureHandler(()=>reply({type:'desk-result',seq:m.seq,error:'Google Drive 요청을 완료할 수 없습니다. 계정과 파일 상태를 확인하세요.'}));
+    if(m.method==='open')runner.openWorkspace(m.email||null);
+    else if(['dashboard','accounts','card','collect','configure','templateScan','templateSave'].includes(m.method))
+      runner.deskAction(m.email,m.method,m.params||{});
+  });
+  reply({type:'desk-ready'});
+})();
+</script></body></html>
