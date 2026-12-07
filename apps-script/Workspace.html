@@ -4,6 +4,15 @@
 </style></head><body><main><header><h1>인스타 자동 뉴스룸</h1><p id="identity"></p></header><p id="status" role="status">내 드라이브를 여는 중입니다.</p>
 <div hidden id="workspace"><section><h2>내 뉴스룸</h2><nav id="links"></nav></section>
 <section id="legacyNote" hidden><h2>기존 수집 타이머</h2><p>기존 뉴스룸 자료를 열었습니다. 수집과 게시가 겹치지 않도록 기존 타이머를 중지한 뒤 새 타이머로 전환하세요.</p><label><input type="checkbox" id="stopped"> 기존 타이머를 중지했습니다.</label><button id="cutover">이 Drive에서 수집 시작</button></section>
+<section id="templates"><h2>카드뉴스 템플릿</h2><form id="templateForm">
+<label>내 드라이브 템플릿 폴더<input id="templatePath" placeholder="Drive 폴더 주소 또는 내 드라이브/폴더/하위 폴더"></label>
+<small>비워 두면 뉴스룸의 프롬프트 폴더를 사용합니다. 본인만 접근할 수 있는 JPG·PNG 이미지를 읽습니다.</small>
+<button type="button" id="scanTemplate">폴더 불러오기</button> <a id="openTemplate" target="_blank" rel="noopener" hidden>폴더 열기</a>
+<p id="templateFound" role="status"></p>
+<label>표지 양식<select id="coverFile"></select></label><label>본문 양식<select id="bodyFile"></select></label>
+<label>이미지 적용 방식<select id="templateFormat"><option value="auto">자동 · 가로로 긴 양식은 예시로 읽기</option>
+<option value="background">배경 · 내 이미지를 직접 사용</option><option value="reference">예시 · 이미지 색상과 두 장짜리 기사 배치 사용</option></select></label>
+<button id="saveTemplate">템플릿 설정 저장</button></form></section>
 <section><h2>AI 설정</h2><p id="registered"></p><form id="ai">
 <label>원고 제작 서비스<select name="provider"></select></label><label>무료 모델<select name="model"></select></label>
 <label>API 키<input type="password" name="key" autocomplete="new-password" placeholder="키를 새로 등록하거나 교체할 때 입력"></label>
@@ -24,9 +33,33 @@ function models(){const f=by('ai').elements;f.model.replaceChildren();data.choic
 function draw(d){data=d;by('identity').textContent=d.email;by('status').textContent='연결된 저장 위치 · 내 드라이브 / 인스타 자동 뉴스룸';by('workspace').hidden=false;
  const nav=by('links');nav.replaceChildren();for(const [label,url] of [[d.menu[0],d.runs],[d.menu[1],d.picks],[d.menu[2],d.accounts],[d.menu[3],d.cards],['프롬프트 폴더',d.promptFolder],['제작 지침',d.prompt],['내 드라이브 폴더',d.root]]){
  const a=document.createElement('a');a.textContent=label;a.href=url;a.target='_blank';a.rel='noopener';nav.append(a);}
+ by('templatePath').value=d.templateSettings?.folder?'https://drive.google.com/drive/folders/'+d.templateSettings.folder:'';
+ templateOptions(d.templates||{files:[],error:d.templateError},d.templateSettings||{});
+ if(d.templates&&d.templateError)by('templateFound').textContent+=' · '+d.templateError;
  by('legacyNote').hidden=!d.legacy;const f=by('ai').elements;f.provider.replaceChildren();Object.keys(d.choices).forEach(x=>option(f.provider,x));f.provider.value=d.primary;models();f.key.value='';f.free.checked=false;
  by('registered').textContent='등록한 서비스 · '+(d.registered.join(', ')||'없음');by('connected').textContent=d.instagram?'연결된 계정 · @'+d.instagram:'연결된 계정 없음';
  by('ig').elements.token.value='';by('automatic').textContent=d.auto?'자동 게시 중':'자동 게시 중지';by('toggle').textContent=d.auto?'자동 게시 중지':'자동 게시 시작';busy(false);by('toggle').disabled=!d.instagram;}
+let scannedPath='';
+function templateOptions(info,settings){
+ const files=info.files||[],counts=new Map();
+ for(const f of files)counts.set(f.name,(counts.get(f.name)||0)+1);
+ for(const [role,id] of [['cover','coverFile'],['body','bodyFile']]){
+   const sel=by(id);sel.replaceChildren();
+   function add(value,label){const o=document.createElement('option');o.value=value;o.textContent=label;sel.add(o);}
+   add('','자동 선택');add('default','기본 FLASH REPORT');
+   for(const f of files)add(f.id,f.name+(counts.get(f.name)>1?' · '+f.id.slice(-6):''));
+   sel.value=[...sel.options].some(o=>o.value===settings[role])?settings[role]:'';
+ }
+ by('templateFormat').value=settings.format||'auto';by('openTemplate').hidden=!info.url;if(info.url)by('openTemplate').href=info.url;
+ by('templateFound').textContent=info.error||(!files.length?'이미지가 없어 기본 FLASH REPORT를 사용합니다.':'찾은 이미지 '+files.length+'개 · '+files.map(f=>f.name).join(', '));
+ scannedPath=info.error?null:by('templatePath').value.trim();
+ if(!info.error&&files.length)by('templateFound').textContent+=' · 자동 순서: 최근 수정한 이미지부터';
+}
+by('scanTemplate').onclick=()=>{const path=by('templatePath').value.trim();busy(true);
+ google.script.run.withSuccessHandler(info=>{busy(false);if(by('templatePath').value.trim()===path)templateOptions(info,{});}).withFailureHandler(fail).previewTemplateFolder(path);};
+by('templateForm').onsubmit=e=>{e.preventDefault();const folder=by('templatePath').value.trim();
+ if(folder!==scannedPath){by('templateFound').textContent='변경한 폴더에서 먼저 폴더 불러오기를 선택하세요.';return;}
+ busy(true);google.script.run.withSuccessHandler(reload).withFailureHandler(fail).saveTemplateSettings({folder,cover:by('coverFile').value,body:by('bodyFile').value,format:by('templateFormat').value});};
 function save(v){busy(true);by('status').textContent='저장 중입니다.';google.script.run.withSuccessHandler(reload).withFailureHandler(fail).configure(v);}
 by('ai').elements.provider.onchange=models;
 by('ai').onsubmit=e=>{e.preventDefault();const f=e.target.elements;save({action:'ai',provider:f.provider.value,model:f.model.value,key:f.key.value,free:f.free.checked});};

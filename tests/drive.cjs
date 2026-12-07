@@ -3,7 +3,7 @@ const assert=require('node:assert/strict');
 const fs=require('node:fs'),vm=require('node:vm');
 function context(extra={}){
   const c=vm.createContext(extra);
-  for(const f of ['Storage','Collection','Production','Pipeline','Artwork','Publishing'])vm.runInContext(fs.readFileSync(__dirname+'/../apps-script/'+f+'.gs','utf8'),c);
+  for(const f of ['Storage','Collection','Production','Pipeline','Artwork','Publishing','CardTemplates'])vm.runInContext(fs.readFileSync(__dirname+'/../apps-script/'+f+'.gs','utf8'),c);
   return c;
 }
 test('same privacy check rejects shared, trashed, foreign and misplaced resources',()=>{
@@ -27,7 +27,7 @@ test('uncertain remote publish can only be reconciled, never sent again',()=>{
   assert.equal(calls,1);
 });
 test('runtime has no GitHub or old newsroom network destinations',()=>{
-  for(const f of ['Storage','Collection','Production','Pipeline','Publishing','Artwork','Workspace']){
+  for(const f of ['Storage','Collection','Production','Pipeline','Publishing','Artwork','CardTemplates','Workspace']){
     const s=fs.readFileSync(__dirname+'/../apps-script/'+f+(f==='Workspace'?'.html':'.gs'),'utf8');
     assert.doesNotMatch(s,/https?:\/\/[^\s'"]*(?:github\.com|github\.io|githubusercontent\.com|chatgpt\.site)/i);
   }
@@ -59,4 +59,59 @@ test('common runtime remains independent of GitHub for 150 distinct Drive owners
   const calls=[],c=context({Drive:{Files:{create:({parents})=>{calls.push(parents[0]);return {id:'file-'+parents[0]};}}}});
   for(let i=1;i<=150;i++)assert.equal(c.native_({getFilesByName:()=>({hasNext:()=>false}), getId:()=>String(i)},['자료'],'sheet'),'file-'+i);
   assert.equal(new Set(calls).size,150);
+});
+test('arbitrarily named templates are filtered by owner and selected separately for each page',()=>{
+  const own={ownedByMe:true,permissions:[{type:'user',role:'owner'}],md5Checksum:'aa'};
+  const c=context({Drive:{Files:{list:({pageToken})=>pageToken?{files:[{...own,id:'second',name:'B'}]}:{nextPageToken:'more',files:[
+    {...own,id:'shared',name:'aaa',permissions:[{type:'user',role:'reader'}]},
+    {...own,id:'foreign',name:'bbb',ownedByMe:false},{...own,id:'first',name:'A'}]}}}});
+  const items=c.templateFiles_({getId:()=>'mine'});
+  assert.deepEqual(Array.from(items,t=>t.id),['first','second']);
+  assert.deepEqual(Array.from(c.templateSelection_(items,{}),t=>t?.id),['first','second']);
+  assert.deepEqual(Array.from(c.templateSelection_(items,{cover:'second',body:'first'}),t=>t.id),['second','first']);
+  assert.throws(()=>c.templateSelection_(items,{cover:'default',body:'missing'}),/이동/);
+  assert.deepEqual(Array.from(c.templateSelection_([],{cover:'default',body:'missing'})),[null,null]);
+  assert.deepEqual(Array.from(c.templateSelection_([],{})),[null,null]);
+});
+test('private template folder URL and human path resolve to existing folders only',()=>{
+  const children=new Map(),folders=new Map();
+  function folder(name,id,parent){const item={getId:()=>id,getFoldersByName:n=>{let child=children.get(id+'/'+n);return {hasNext:()=>!!child,next:()=>{const hit=child;child=null;return hit;}};}};
+    children.set(parent+'/'+name,item);folders.set(id,item);return item;}
+  const home=folder('home','my-home',''),root=folder('인스타 자동 뉴스룸','my-news',home.getId()),child=folder('크리에이티브','df4k26vTyIaQ7jty3JJHF1y',root.getId());
+  const c=context({DriveApp:{getRootFolder:()=>home,getFolderById:id=>folders.get(id)}});let checked=0;c.private_=id=>{checked++;return id;};
+  assert.equal(c.templateFolder_(root,'내 드라이브/인스타 자동 뉴스룸/크리에이티브'),child);
+  assert.equal(c.templateFolder_(root,'https://drive.google.com/drive/u/0/folders/'+child.getId()+'?usp=sharing'),child);
+  assert.ok(checked>=3);assert.throws(()=>c.templateFolder_(root,'없는 폴더'));assert.throws(()=>c.templateFolder_(root,'https://example.org/somewhere'));
+});
+test('reference layout extracts paper, dark and accent and never paints prior article images',()=>{
+  const w=12,h=8,step=w*3,buf=Buffer.alloc(54+step*h);
+  buf.write('BM');buf.writeUInt32LE(54,10);buf.writeUInt32LE(40,14);buf.writeInt32LE(w,18);buf.writeInt32LE(h,22);
+  buf.writeUInt16LE(1,26);buf.writeUInt16LE(24,28);
+  for(let i=0;i<w*h;i++){const rgb=i%3===0?[242,235,222]:i%3===1?[28,29,31]:[255,159,58];for(let j=0;j<3;j++)buf[54+3*i+j]=rgb[2-j];}
+  const c=context();assert.deepEqual({...c.templatePalette_(buf)},{paper:'#f2ebde',dark:'#1c1d1f',accent:'#ff9f3a'});
+  assert.equal(c.templateIsReference_({width:1134,height:811},'auto'),true);
+  assert.equal(c.templateIsReference_({width:1134,height:811},'background'),false);
+  const shown=[];c.flashCrop_=(_s,b)=>shown.push(b);
+  const noop=new Proxy({},{get:()=>()=>noop});c.flashRect_=()=>{};c.flashType_=()=>noop;
+  for(const [i,layer] of [{palette:{dark:'#123456'}},{background:'owner-art'}].entries()){
+    c.flashPage_({getBackground:()=>noop},{title:'관련 행사',body:'독립 기사 본문'},i+1,['current-story'],'출처 · @news',576,720,layer);
+  }
+  assert.deepEqual(shown,['current-story','owner-art','current-story']);
+});
+test('edition changes by private content revision and explicit mode; old verified jobs cannot start delivery',()=>{
+  const crypto=require('node:crypto');
+  const c=context({Utilities:{DigestAlgorithm:{SHA_256:'sha256'},Charset:{UTF_8:'utf8'},computeDigest:(alg,v)=>Array.from(crypto.createHash(alg).update(v).digest())}});
+  const item={id:'A',revision:'one'},info={format:'auto',selection:[item,null]},job={pick:{id:'5',handle:'h'},draft:{slides:[]},photos:[]};
+  const first=c.artworkEdition_(info,job);item.revision='two';assert.notEqual(c.artworkEdition_(info,job),first);
+  item.revision='one';info.format='reference';assert.notEqual(c.artworkEdition_(info,job),first);
+  let meta=0;c.graph_=()=>meta++;
+  assert.throws(()=>c.deliver_({auto:true,igId:'1'},'secret',{}, {slot:Date.now(),design:'flash-report-2',artworkVerified:true},()=>{}),/다시 제작/);
+  assert.equal(meta,0);
+});
+
+test('existing Meta receipt is final even if a legacy record lacks its sent flag',()=>{
+  const c=context();c.cleanTransfers_=()=>{};c.graph_=()=>assert.fail('a confirmed receipt must not publish');
+  const job={slot:Date.now(),mediaId:'123456'};
+  assert.equal(c.deliver_({auto:true,igId:'7'},'token',{},job,()=>{}),true);
+  assert.equal(job.status,'게시 완료');
 });

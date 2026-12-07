@@ -126,6 +126,9 @@ function openWorkspace(){
     setup_();const f=root_(),b=book_(),c=cfg_(f),p=secrets_(sub_(f,'설정'));
     const tabs=npSheets_();
     const tab=s=>b.getUrl()+'#gid='+s.getSheetId();
-    return {legacy:legacy_(f)&&!P_().getProperty('nativeCutover'),choices:AI_,menu:MENU_,root:f.getUrl(),email:Session.getEffectiveUser().getEmail(),runs:tab(tabs.runs),picks:tab(tabs.picks),accounts:tab(tabs.accounts),cards:sub_(f,'카드뉴스').getUrl(),promptFolder:promptFolder_(f).getUrl(),prompt:DocumentApp.openById(instructions_(f)).getUrl(),primary:c.primary,models:c.models||{},registered:Object.keys(p).filter(x=>['openrouter','gemini','groq'].includes(x)),instagram:c.username||'',auto:!!c.auto};
+    let templates,templateError='';
+    try{maintainLegacyTemplateCache_(f,b,c);}catch(e){templateError='기존 타이머의 템플릿 동기화 대기 중입니다.';}
+    try{templates=templateInfo_(f,c.templates);}catch(e){templateError=String(e.message||'저장된 템플릿 폴더를 확인하세요.');}
+    return {templates:templates||null,templateError:templateError||'',templateSettings:c.templates||{},legacy:legacy_(f)&&!P_().getProperty('nativeCutover'),choices:AI_,menu:MENU_,root:f.getUrl(),email:Session.getEffectiveUser().getEmail(),runs:tab(tabs.runs),picks:tab(tabs.picks),accounts:tab(tabs.accounts),cards:sub_(f,'카드뉴스').getUrl(),promptFolder:promptFolder_(f).getUrl(),prompt:DocumentApp.openById(instructions_(f)).getUrl(),primary:c.primary,models:c.models||{},registered:Object.keys(p).filter(x=>['openrouter','gemini','groq'].includes(x)),instagram:c.username||'',auto:!!c.auto};
   });
 }

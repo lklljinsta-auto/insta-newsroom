@@ -28,10 +28,11 @@ function deliver_(c,token,folder,job,save){
   const meta=(path,params,post)=>graph_(c.login,token,path,params,post);
   const status=id=>meta(id,{fields:'status_code'}).status_code;
   const id=response=>{if(!/^\d+$/.test(response?.id||''))throw Error('Meta 처리 ID 확인 필요');return String(response.id);};
-  if(job.sent){
+  if(job.sent||job.mediaId){
     if(job.mediaId||status(job.parent)==='PUBLISHED'){job.status='게시 완료';save();cleanTransfers_(job.slot,true);return true;}
     job.status='Meta 게시 확인 중';save();return false;
   }
+  if(!job.artworkVerified||!String(job.design||'').startsWith(FLASH_EDITION_+'-')||job.images?.length!==2)throw Error('현재 템플릿으로 두 장을 다시 제작해야 합니다.');
   job.children=job.children||[];
   for(let i=job.children.length;i<job.images.length;i++){
     const child=id(meta(c.igId+'/media',{image_url:transferUrl_(folder,job,i),is_carousel_item:'true'},true));

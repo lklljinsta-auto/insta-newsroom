@@ -50,11 +50,11 @@ function runNewsPick(){
     try{
       if(job.status==='게시 완료'){props.setProperty('nativeDone',String(slot));return;}
       const keys=secrets_(sub_(folder,'설정'));
-      if(!job.draft){
+      if(!job.sent&&!job.mediaId&&(!job.draft||job.draft.slides?.length!==2)){
         const prompt=DocumentApp.openById(instructions_(folder)).getBody().getText().trim();if(!prompt)throw Error('제작 지침을 기다리는 중입니다.');
         if(![c.primary,'openrouter','gemini','groq'].some(k=>keys[k]))throw Error('등록된 무료 API 키 없음');
         const ranked=JSON.parse(CacheService.getUserCache().get('rank:'+slot)||'[]');
-        const candidates=[pick,...ranked.filter(p=>p.id!==pick.id && !npSlotRow_(tables.picks,3,p.id))];
+        const candidates=job.draft?[job.pick]:[pick,...ranked.filter(p=>p.id!==pick.id && !npSlotRow_(tables.picks,3,p.id))];
         let draft;
         for(const candidate of candidates){
           if(Date.now()>=slot+NP_QUARTER)break;
@@ -70,7 +70,19 @@ function runNewsPick(){
         }
         if(!draft){job.status='기사 근거와 관련 사진을 갖춘 후보 없음';save();props.setProperty('nativeDone',String(slot));return;}
       }
-      if(!job.artworkVerified){artwork_(archive,job,save);job.artworkVerified=true;job.status='카드 준비 완료';save();}
+      if(!job.sent&&!job.mediaId){
+        if(!job.photos?.length){
+          const evidence=evidence_(job.pick),photos=evidence?usablePhotos_(evidence.photos):[];
+          if(!photos.length)throw Error('선정한 원문의 관련 사진을 기다립니다.');
+          job.photos=savePhotos_(archive,job.pick,photos);save();
+        }
+        const info=templateInfo_(folder,c.templates),edition=artworkEdition_(info,job);
+        if(!job.artworkVerified||job.design!==edition){
+          // Containers without a publish request can be discarded when the art changes.
+          if(job.design!==edition){job.parent=null;job.children=[];job.artworkVerified=false;save();}
+          artwork_(archive,job,save,info,edition);job.artworkVerified=true;job.status='카드 준비 완료';save();
+        }
+      }
       if(c.auto&&c.igId&&keys.instagram&&Date.now()<slot+NP_QUARTER){
         if(!deliver_(c,keys.instagram,archive,job,save))return;
       }
