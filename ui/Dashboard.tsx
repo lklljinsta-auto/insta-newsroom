@@ -8,7 +8,7 @@ import {
   useRef,
   useState,
 } from "react";
-import { openDesk, rpc, otherGoogleAccount, chooseAccount, home } from './drive';
+import { openDesk, rpc, otherGoogleAccount, chooseAccount, signIn, home } from './drive';
 import { StoragePanel, AccountPanel, CardsPanel, AiPanel } from './Panels';
 import {
   Images,
@@ -380,19 +380,27 @@ function Runs({ runs }: { runs: Run[] }) {
 const blankForm = { name: "", handle: "", category: "" };
 export default function Home(){
   const [account,setAccount]=useState<any>(null),[error,setError]=useState(''),[loading,setLoading]=useState(true);
+  const attempt=useRef(0);
+  async function login(other:boolean){
+    const id=++attempt.current;
+    setAccount(null);setLoading(true);setError('');
+    try{await signIn(other);if(id===attempt.current)await loadAccount();}
+    catch(e){if(id===attempt.current){setError(readableError(e));setLoading(false);}}
+  }
   async function loadAccount(){
+    const id=++attempt.current;
     setError('');setLoading(true);
-    try{setAccount(await openDesk());}catch(e){setError(readableError(e));}finally{setLoading(false);}
+    try{const data=await openDesk();if(id===attempt.current)setAccount(data);}catch(e){if(id===attempt.current)setError(readableError(e));}finally{if(id===attempt.current)setLoading(false);}
   }
   useEffect(()=>{void loadAccount();},[]);
   if(!account)return <main className="signin"><h1>인스타 자동 뉴스룸</h1>
     <p role="status">{error||(loading?'Google 계정과 내 Drive를 확인하고 있습니다.':'사용할 Google 계정을 선택하세요.')}</p>
-    <a className="primary" href={chooseAccount} target="_top">Google 계정으로 로그인</a>
-    <a className="secondary" href={otherGoogleAccount} target="_top">다른 Google 계정으로 로그인</a>
+    <a className="primary" href={chooseAccount} target="_top" onClick={e=>{e.preventDefault();void login(false);}}>Google 계정으로 로그인</a>
+    <a className="secondary" href={otherGoogleAccount} target="_top" onClick={e=>{e.preventDefault();void login(true);}}>다른 Google 계정으로 로그인</a>
     {error&&<button className="secondary" onClick={loadAccount}>다시 확인</button>}</main>;
-  return <Newsroom account={account} refreshIdentity={loadAccount}/>;
+  return <Newsroom key={account.email} account={account} refreshIdentity={loadAccount} switchAccount={()=>void login(true)}/>;
 }
-function Newsroom({account,refreshIdentity}:{account:any;refreshIdentity:()=>Promise<void>}){
+function Newsroom({account,refreshIdentity,switchAccount}:{account:any;refreshIdentity:()=>Promise<void>;switchAccount:()=>void}){
   const [tab, setTab] = useState<Tab>("overview");
   const [data, setData] = useState<Snapshot | null>(account.snapshot);
   const [timer, setTimer] = useState<number | null>(account.snapshot.now);
@@ -597,7 +605,7 @@ function Newsroom({account,refreshIdentity}:{account:any;refreshIdentity:()=>Pro
           </span>
           <div className="session-actions">
           <button className="session-user" title={account.email} onClick={() => go("ai-settings")}>{account.email}</button>
-          <a href={otherGoogleAccount} target="_top" rel="noreferrer">다른 Google 계정으로 로그인</a>
+          <a href={otherGoogleAccount} target="_top" rel="noreferrer" onClick={e=>{e.preventDefault();switchAccount();}}>다른 Google 계정으로 로그인</a>
           
           <span className="dateline">
             <CalendarDays size={15} />
