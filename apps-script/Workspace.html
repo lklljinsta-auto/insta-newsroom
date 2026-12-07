@@ -58,8 +58,8 @@ function templateOptions(info,settings){
 by('scanTemplate').onclick=()=>{const path=by('templatePath').value.trim();busy(true);
  google.script.run.withSuccessHandler(info=>{busy(false);if(by('templatePath').value.trim()===path)templateOptions(info,{});}).withFailureHandler(fail).previewTemplateFolder(path);};
 by('templateForm').onsubmit=e=>{e.preventDefault();const folder=by('templatePath').value.trim();
- if(folder!==scannedPath){by('templateFound').textContent='변경한 폴더에서 먼저 폴더 불러오기를 선택하세요.';return;}
- busy(true);google.script.run.withSuccessHandler(reload).withFailureHandler(fail).saveTemplateSettings({folder,cover:by('coverFile').value,body:by('bodyFile').value,format:by('templateFormat').value});};
+ const keepRoles=folder===scannedPath;
+ busy(true);google.script.run.withSuccessHandler(reload).withFailureHandler(fail).saveTemplateSettings({folder,cover:keepRoles?by('coverFile').value:'',body:keepRoles?by('bodyFile').value:'',format:by('templateFormat').value});};
 function save(v){busy(true);by('status').textContent='저장 중입니다.';google.script.run.withSuccessHandler(reload).withFailureHandler(fail).configure(v);}
 by('ai').elements.provider.onchange=models;
 by('ai').onsubmit=e=>{e.preventDefault();const f=e.target.elements;save({action:'ai',provider:f.provider.value,model:f.model.value,key:f.key.value,free:f.free.checked});};
