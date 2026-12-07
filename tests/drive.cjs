@@ -128,14 +128,15 @@ test('opening a newsroom validates the Google session before accessing Drive',()
   assert.throws(()=>c.openWorkspace(null),/Google 계정을 확인/);
 });
 
-test('both entry points load the shared dashboard, with no second confirmation',()=>{
+test('both entry points load the shared dashboard, with no second confirmation',async()=>{
   const html=fs.readFileSync(__dirname+'/../apps-script/Workspace.html','utf8').replace('__DESK_CHANNEL__','');
   const appended=[];
   const document={createElement:()=>({}),head:{append:e=>appended.push(e)},body:{append:e=>appended.push(e)}};
-  vm.runInNewContext(html.match(/<script>([\s\S]*?)<\/script>/)[1],{document});
+  vm.runInNewContext(html.match(/<script>([\s\S]*?)<\/script>/)[1],{document,fetch:()=>Promise.reject(Error('offline'))});
+  await new Promise(resolve=>setImmediate(resolve));
   const index=fs.readFileSync(__dirname+'/../docs/index.html','utf8');
   for(const asset of ['newsroom.css','desk.css','desk.js']){
-    assert.ok(appended.some(e=>(e.href||e.src).endsWith('/'+asset)));assert.ok(index.includes('./'+asset));
+    assert.ok(appended.some(e=>(e.href||e.src).split('?')[0].endsWith('/'+asset)));assert.ok(index.includes('./'+asset));
   }
   assert.doesNotMatch(html,/이 계정으로 뉴스룸 열기|기존 수집 타이머/);
 });

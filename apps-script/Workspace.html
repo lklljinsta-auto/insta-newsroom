@@ -5,11 +5,25 @@
   const channel='__DESK_CHANNEL__';
   if (!channel) {
     const base=document.createElement('base');base.href=home;document.head.append(base);
-    for(const file of ['newsroom.css','desk.css']){
-      const css=document.createElement('link');css.rel='stylesheet';css.href=home+file;document.head.append(css);
+    // These are public application assets. The Google session and all account data stay out of this request.
+    const revision=Date.now().toString(36);
+    function load(pub){
+      for(const file of ['newsroom.css','desk.css']){
+        const css=document.createElement('link');css.rel='stylesheet';css.href=pub(file);document.head.append(css);
+      }
+      const script=document.createElement('script');script.src=pub('desk.js');document.body.append(script);
+      script.onerror=()=>{const link=document.createElement('a');link.href=home;link.target='_top';link.textContent='GitHub에서 뉴스룸 열기';document.getElementById('root').append(link);};
     }
-    const script=document.createElement('script');script.src=home+'desk.js';document.body.append(script);
-    script.onerror=()=>{const link=document.createElement('a');link.href=home;link.target='_top';link.textContent='GitHub에서 뉴스룸 열기';document.getElementById('root').append(link);};
+    fetch(home+'?revision='+revision,{credentials:'omit',cache:'no-store',referrerPolicy:'no-referrer'})
+      .then(r=>{if(!r.ok)throw Error();return r.text();})
+      .then(html=>{
+        const entry=new DOMParser().parseFromString(html,'text/html');
+        const refs=[...entry.querySelectorAll('link[href],script[src]')].map(node=>node.getAttribute('href')||node.getAttribute('src'));
+        load(file=>{
+          const ref=refs.find(v=>v.split('?')[0]==='./'+file);
+          const v=ref&&ref.split('?')[1];return home+file+'?'+(v&&/^v=[a-f0-9]{16}$/.test(v)?v:'revision='+revision);
+        });
+      },()=>load(file=>home+file+'?revision='+revision));
     return;
   }
   const origin=new URL(home).origin;
