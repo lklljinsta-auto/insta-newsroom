@@ -1,5 +1,7 @@
 # 인스타 자동 뉴스룸
 
+[뉴스룸 시작](https://lklljinsta-auto.github.io/insta-newsroom/) · [Google 실행본 바로 열기](https://script.google.com/macros/s/AKfycbx-tFCNPrKBTypFOe9UT2jQAC4Ncc9qrH7OEOOlFVDgmo0ASaOYblTB1MZ9qQJiNWqw/exec)
+
 공통 시작 화면과 메뉴, Google Apps Script 배포 원본을 관리하는 저장소입니다. 사용자별 계정, 원고, 이미지, 게시 기록은 여기에 커밋하지 않습니다.
 
 - 공통 메뉴와 계정 설정 화면은 `apps-script/Workspace.html`과 `apps-script/Storage.gs`에서 관리합니다.
