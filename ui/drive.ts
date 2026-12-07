@@ -125,7 +125,17 @@ export async function rpc(method:string,params:any={}):Promise<any>{
     pending.set(n,{ok,bad,timer});p.window.postMessage({type:'desk-call',channel:p.channel,seq:n,method,email,params},p.origin);
   });
 }
-export async function openDesk(view:'overview'|'full'='overview'){
+export function initialDesk(){
+  if(!native||!googleOwner)return null;
+  const node=document.getElementById('newsroom-entry');
+  if(!node)return null;
+  try{
+    const value=JSON.parse(node.textContent||'null');
+    if(!value?.snapshot||value.email!==googleOwner)return null;
+    email=value.email;return value;
+  }catch{return null;}
+}
+export async function openDesk(view:'startup'|'refresh'='startup'){
   const version=sessionVersion;
   const d=await rpc('open',{view});
   if(version!==sessionVersion)throw Error('Google 계정이 바뀌었습니다.');if(!d?.email||!d.snapshot)throw Error('Google Drive 연결 버전을 확인하세요.');

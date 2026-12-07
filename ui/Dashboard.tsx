@@ -8,8 +8,8 @@ import {
   useRef,
   useState,
 } from "react";
-import { openDesk, rpc, otherGoogleAccount, chooseAccount, signIn, watchGoogleOwner, home } from './drive';
-import { StoragePanel, AccountPanel, CardsPanel, AiPanel } from './Panels';
+import { initialDesk, openDesk, rpc, otherGoogleAccount, chooseAccount, signIn, watchGoogleOwner, home } from './drive';
+import { StoragePanel, AccountPanel, CardsPanel, AiPanel, createCardReader } from './Panels';
 import {
   Images,
   Link2,
@@ -379,10 +379,11 @@ function Runs({ runs }: { runs: Run[] }) {
 }
 const blankForm = { name: "", handle: "", category: "" };
 export default function Home(){
-  const [account,setAccount]=useState<any>(null);
+  const [account,setAccount]=useState<any>(initialDesk);
+  const [session,setSession]=useState(0);
   const [entryError,setEntryError]=useState('');
   const attempt=useRef(0);
-  const loadAccount=useCallback(async(view:'overview'|'full')=>{
+  const loadAccount=useCallback(async(view:'startup'|'refresh')=>{
     const id=++attempt.current;
     setEntryError('');
     try{
@@ -393,18 +394,18 @@ export default function Home(){
       throw e;
     }
   },[]);
-  const refreshIdentity=useCallback(()=>loadAccount('full'),[loadAccount]);
-  const retry=()=>{void loadAccount(account?.overviewOnly?'full':'overview').catch(()=>{});};
+  const refreshIdentity=useCallback(()=>loadAccount('refresh'),[loadAccount]);
+  const retry=()=>{void loadAccount('refresh').catch(()=>{});};
   async function login(other:boolean){
     const id=++attempt.current;
-    setAccount(null);setEntryError('');
+    setSession(v=>v+1);setAccount(null);setEntryError('');
     try{
       await signIn(other);
-      if(id===attempt.current)await loadAccount('overview');
+      if(id===attempt.current)await loadAccount('startup');
     }catch(e){if(id===attempt.current)setEntryError(readableError(e));}
   }
-  useEffect(()=>{void loadAccount('overview').catch(()=>{});},[loadAccount]);
-  return <Newsroom key={account?.email||'pending'} account={account} entryError={entryError}
+  useEffect(()=>{void loadAccount('startup').catch(()=>{});},[loadAccount]);
+  return <Newsroom key={session} account={account} entryError={entryError}
     refreshIdentity={refreshIdentity} retry={retry} login={login}/>;
 }
 function Newsroom({account,entryError,refreshIdentity,retry,login}:{
@@ -459,11 +460,19 @@ function Newsroom({account,entryError,refreshIdentity,retry,login}:{
     window.addEventListener("hashchange", navigate);
     return () => window.removeEventListener("hashchange", navigate);
   }, []);
-  const needsSettings=['drive','connection','publishing','ai-settings'].includes(tab);
-  const overviewOnly=!!account?.overviewOnly;
   useEffect(()=>{
-    if(needsSettings&&overviewOnly)void refreshIdentity().catch(()=>{});
-  },[needsSettings,overviewOnly,refreshIdentity]);
+    const next=account?.snapshot;
+    if(next){
+      setData(current=>!current||next.now>=current.now?next:current);
+      setTimer(current=>Math.max(current||0,next.now));
+    }
+  },[account?.snapshot]);
+  const [readCard]=useState(createCardReader);
+  const recentPicks=data?.picks||[];
+  useEffect(()=>{
+    if(!account?.email)return;
+    for(const pick of recentPicks.slice(0,2))void readCard(pick).catch(()=>{});
+  },[account?.email,recentPicks[0]?.id,recentPicks[1]?.id,readCard]);
   function go(t: Tab) {
     setTab(t);
     const url = new URL(window.location.href);
@@ -691,9 +700,9 @@ function Newsroom({account,entryError,refreshIdentity,retry,login}:{
             <button onClick={retry}>다시 시도</button>
             {!account&&<a href={chooseAccount} target="_top" onClick={e=>{e.preventDefault();login(false);}}>Google 계정으로 로그인</a>}
           </div>}
-          {(!account||needsSettings&&overviewOnly) && !entryError &&
-            <p className="notice" role="status">{account?'내 Drive에서 설정을 불러오는 중입니다.':'내 Drive에서 자료를 불러오는 중입니다.'}</p>}
-          {(account||tab==="overview") && !(needsSettings&&overviewOnly) && <>
+          {!account && !entryError &&
+            <p className="notice" role="status">내 Drive에서 뉴스룸 자료를 불러오는 중입니다.</p>}
+          {(account||tab==="overview") && <>
           {error &&
             tab !== "publishing" &&
             tab !== "connection" &&
@@ -1054,7 +1063,7 @@ function Newsroom({account,entryError,refreshIdentity,retry,login}:{
           {tab==="drive" && <StoragePanel data={account} refresh={refreshIdentity}/>}
           {tab==="ai-settings" && <AiPanel data={account} refresh={refreshIdentity}/>}
           {tab==="connection" && <AccountPanel data={account} refresh={refreshIdentity}/>}
-          {tab==="publishing" && <CardsPanel picks={picks} accounts={accounts} initial={productionJob} data={account} connect={()=>go("connection")}/>}
+          {tab==="publishing" && <CardsPanel read={readCard} journal={(data as any)?.journal||account.journal} picks={picks} accounts={accounts} initial={productionJob} data={account} connect={()=>go("connection")}/>}
           </>}
         </main>
       </div>

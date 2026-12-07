@@ -129,13 +129,14 @@ function doGet(e){
   const bridge=/^[a-f0-9-]{36}$/.test(nonce);
   const html=HtmlService.createHtmlOutputFromFile('Workspace').getContent()
     .replace('__DESK_CHANNEL__',bridge?nonce:'');
-  const out=HtmlService.createHtmlOutput(html).setTitle(ROOT_NAME_).addMetaTag('viewport','width=device-width, initial-scale=1');
+  const out=HtmlService.createHtmlOutput(workspaceHtml_(html,bridge)).setTitle(ROOT_NAME_).addMetaTag('viewport','width=device-width, initial-scale=1');
   return bridge?out.setXFrameOptionsMode(HtmlService.XFrameOptionsMode.ALLOWALL):out;
 }
 function openWorkspace(expectedEmail,view){
   const email=Session.getEffectiveUser().getEmail();
   if(!email)throw Error('Google 계정을 확인할 수 없습니다. 다른 Google 계정으로 로그인하세요.');
   if(expectedEmail!=null && expectedEmail!==email)throw Error('Google 계정이 바뀌었습니다. 관리 페이지를 다시 여세요.');
+  if(view==='startup'||view==='refresh')return loadDeskStartup_(email,view==='refresh');
   if(view==='instagram'){
     return locked_(()=>{
       const root=root_(),settings=sub_(root,'설정'),c=cfg_(root);

@@ -85,11 +85,13 @@ function deskCard_(book,root,id,page){
 function deskAction(expected,method,params) {
   requireDeskUser_(expected);
   const p=params||{};
+  if(method==='card'&&Number.isSafeInteger(p.slot))return deskPreview_(p);
+  if(['accounts','configure','templateSave','collect'].includes(method))CacheService.getUserCache().remove(DESK_SEED_);
   if(method==='configure')return configure(p);
   if(method==='templateScan')return previewTemplateFolder(String(p.path||''));
   if(method==='templateSave')return saveTemplateSettings(p);
   const root=root_(),book=book_(),legacy=legacy_(root)&&!P_().getProperty('nativeCutover');
-  if(method==='dashboard')return deskSnapshot_(book,root,legacy);
+  if(method==='dashboard')return {...deskSnapshot_(book,root,legacy),journal:deskJournal_(book,900)};
   if(method==='accounts')return locked_(()=>deskAccountChange_(book,p));
   if(method==='card')return deskCard_(book,root,String(p.id||''),p.page);
   if(method==='collect'){

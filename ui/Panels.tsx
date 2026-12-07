@@ -89,14 +89,51 @@ export function AccountPanel({data:d,refresh}:Owner){
   <section className="panel"><div className="panel-head"><h2>인스타 자동 게시</h2></div><div className="desk-fields"><strong>{(d.legacy?d.archived?.auto:d.auto)?'자동 게시 중':'자동 게시 중지'}</strong>{d.legacy?<p>기존 타이머 사용 중 · 전환 설정은 내 Google Drive에서 열 수 있습니다.</p>:<button className="secondary" disabled={busy||!d.instagram} onClick={()=>save('configure',{action:'auto',enabled:!d.auto})}>{d.auto?'자동 게시 중지':'자동 게시 시작'}</button>}</div></section></div>
   <Notice value={message}/><InstagramConnectionGuide connected={!!active} showPanelLink={false}/></div>;
 }
-export function CardsPanel({picks,accounts,initial,data,connect}:any){
-  const [selected,setSelected]=useState(initial||null), id=selected||picks[0]?.id;
-  const [card,setCard]=useState<any>(null),[page,setPage]=useState(1),[img,setImg]=useState(''),[err,setErr]=useState(''),[imgError,setImgError]=useState('');
-  useEffect(()=>{let alive=true;setCard(null);setPage(1);setImg('');setErr('');if(id)rpc('card',{id}).then(c=>{if(alive)setCard(c);},e=>{if(alive)setErr(e.message);});return ()=>{alive=false;};},[id]);
-  useEffect(()=>{let alive=true;setImg('');setImgError('');if(card?.count>=page)rpc('card',{id,page}).then(b=>{if(alive)setImg(b);},e=>{if(alive)setImgError(e.message);});return ()=>{alive=false;};},[card,id,page]);
-  return <div className="desk-panels"><div className="pub-topline"><span>{(data.legacy?data.archived?.instagram:data.instagram)?'@'+(data.legacy?data.archived.instagram:data.instagram):'게시 계정 미연결'}</span><button onClick={connect}>인스타 계정 연동</button></div><div className="ai-grid"><section className="panel"><div className="panel-head"><h2>제작 목록</h2></div><div className="desk-picks">{picks.map((p:any)=><button key={p.id} className={id===p.id?'active':''} onClick={()=>setSelected(p.id)}><strong>{p.text.replace(/https?:\/\/\S+/g,'').split('\n')[0]}</strong><small>{accounts.find((a:any)=>a.handle===p.handle)?.name||'@'+p.handle} · {p.views.toLocaleString('ko-KR')}회</small></button>)}{!picks.length&&<p className="empty">선정된 게시물이 없습니다.</p>}</div></section>
-  <section className="panel"><div className="panel-head"><h2>카드뉴스 미리보기</h2><Images size={19}/></div><div className="desk-fields">{err||(!id?'':!card?'카드 기록을 읽는 중입니다.':'')}
-  {card&&<><p>{card.status}</p>{img&&<img className="desk-card" src={img} alt={'카드뉴스 '+page+'장'}/>}<p role="status">{imgError||card.note}</p>{card.count>1&&<div><button disabled={page<=1} onClick={()=>setPage(page-1)}>‹ 이전</button> {page} / {card.count} <button disabled={page>=card.count} onClick={()=>setPage(page+1)}>다음 ›</button></div>}
+export function createCardReader(){
+  const entries=new Map<string,{until:number,request:Promise<any>}>();
+  return (pick:any,page?:number)=>{
+    const key=pick.slot+'/'+pick.id+'/'+(page||0),entry=entries.get(key);
+    if(entry&&entry.until>Date.now())return entry.request;
+    const request=rpc('card',{id:pick.id,slot:pick.slot,page}).catch(e=>{
+      if(entries.get(key)?.request===request)entries.delete(key);
+      throw e;
+    });
+    entries.set(key,{until:Date.now()+60000,request});
+    if(entries.size>24)entries.delete(entries.keys().next().value!);
+    return request;
+  };
+}
+function cardState(value:string){
+  const labels:Record<string,string>={published:'인스타 게시 완료',publishing:'인스타 게시 중',waiting:'제작·게시 대기',draft:'원고 준비',waiting_ai:'AI 원고 제작 대기',delivery_pending:'인스타 전달 대기',ready:'카드 제작 완료',artwork:'카드 제작 완료'};
+  return labels[value]||value;
+}
+export function CardsPanel({picks,accounts,initial,data,connect,read,journal:events}:any){
+  const [selected,setSelected]=useState(initial||null);
+  const pick=picks.find((p:any)=>p.id===selected)||picks[0],id=pick?.id,slot=pick?.slot;
+  const [result,setResult]=useState<any>(null),[page,setPage]=useState(1),[next,setNext]=useState<any>(null);
+  const journal=events?.[slot+'/'+id]||'';
+  useEffect(()=>{
+    if(!id)return;
+    let alive=true;
+    setPage(1);
+    const check=()=>read(pick).then((card:any)=>{if(alive)setResult({id,slot,card});},(e:any)=>{if(alive)setResult({id,slot,error:e.message});});
+    void check();
+    const timer=window.setInterval(()=>{if(document.visibilityState==='visible')void check();},60000);
+    return ()=>{alive=false;clearInterval(timer);};
+  },[id,slot,read]);
+  const current=result?.id===id&&result?.slot===slot?result:null,card=current?.card;
+  useEffect(()=>{
+    if(!id||!card||page<2||page>card.count)return;
+    let alive=true;
+    read(pick,page).then((img:string)=>{if(alive)setNext({id,slot,page,img});},(e:any)=>{if(alive)setNext({id,slot,page,error:e.message});});
+    return ()=>{alive=false;};
+  },[id,slot,card,page,read]);
+  const actual=next?.id===id&&next?.slot===slot&&next?.page===page?next:null,img=page===1?card?.preview:actual?.img;
+  const state=card?.permalink?'인스타 게시 완료':journal?cardState(journal):cardState(card?.status||'선정 완료');
+  return <div className="desk-panels"><div className="pub-topline"><span>{(data.legacy?data.archived?.instagram:data.instagram)?'@'+(data.legacy?data.archived.instagram:data.instagram):'게시 계정 미연결'}</span><button onClick={connect}>인스타 계정 연동</button></div><div className="ai-grid"><section className="panel"><div className="panel-head"><h2>제작 목록</h2></div><div className="desk-picks">{picks.map((p:any)=><button key={p.id} onMouseEnter={()=>void read(p).catch(()=>{})} onFocus={()=>void read(p).catch(()=>{})} className={id===p.id?'active':''} onClick={()=>setSelected(p.id)}><strong>{p.text.replace(/https?:\/\/\S+/g,'').split('\n')[0]}</strong><small>{accounts.find((a:any)=>a.handle===p.handle)?.name||'@'+p.handle} · {p.views.toLocaleString('ko-KR')}회</small></button>)}{!picks.length&&<p className="empty">선정된 게시물이 없습니다.</p>}</div></section>
+  <section className="panel"><div className="panel-head"><h2>카드뉴스 미리보기</h2><Images size={19}/></div><div className="desk-fields">{id&&<strong>{state}</strong>}{current?.error&&<p role="alert">{current.error}</p>}
+  {card&&<>{card.note&&card.note!==journal&&<p>{card.note}</p>}{img&&<img className="desk-card" src={img} alt={'카드뉴스 '+page+'장'}/>}
+  {actual?.error&&<p role="status">{actual.error}</p>}{!card.count&&journal==='published'&&<p>인스타 게시가 완료됐습니다. Drive에 보관된 JPEG는 아직 확인되지 않았습니다.</p>}{card.count>1&&<div><button disabled={page<=1} onClick={()=>setPage(page-1)}>‹ 이전</button> {page} / {card.count} <button disabled={page>=card.count} onClick={()=>setPage(page+1)}>다음 ›</button></div>}
   {card.slides?.map((s:any,i:number)=><details key={i}><summary>{i+1}장 · {s.title}</summary><p>{s.body}</p></details>)}{card.caption&&<><strong>인스타그램 캡션</strong><p className="desk-copy">{card.caption}</p></>}
   {card.folder&&<Out url={card.folder}>Drive에서 원본 보기</Out>}{card.permalink&&<Out url={card.permalink}>인스타그램 게시물 열기</Out>}</>}</div></section></div></div>;
 }

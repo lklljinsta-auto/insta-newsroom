@@ -241,3 +241,19 @@ test('a renamed publishing account is saved in its Drive; another ID cannot over
   assert.deepEqual(saved,[['folder','운영 설정.json','new.name']]);
   assert.equal(config.auto,true);
 });
+
+test('workspace seed is scoped to the authenticated owner, never executable HTML',()=>{
+  const c=context({Session:{getEffectiveUser:()=>({getEmail:()=>'u@example.com'})}});
+  vm.runInContext(fs.readFileSync(__dirname+'/../apps-script/Startup.gs','utf8'),c);
+  c.CacheService={getUserCache:()=>({get:()=>JSON.stringify({email:'other@example.com',n:1,rev:'x'}),getAll:()=>assert.fail('wrong account')})};
+  assert.equal(c.deskSeed_('u@example.com'),null);
+  c.deskSeed_=()=>({email:'u@example.com',headline:'</script><img src=x>'});
+  const html=c.workspaceHtml_('<head></head><div id="root"></div>',false);
+  assert.ok(html.includes('newsroom-entry'));assert.ok(!html.includes('</script><img'));
+  assert.equal(c.workspaceHtml_('bridge',true),'bridge');
+});
+test('card journal is scoped by both slot and ID and preserves confirmed publication',()=>{
+  const c=context();vm.runInContext(fs.readFileSync(__dirname+'/../apps-script/Startup.gs','utf8'),c);
+  c.deskRows_=()=>[[0,'invalid'],[0,'{"slot":900000,"id":"11","status":"이미지 제작 대기"}'],[0,'{"slot":900000,"id":"22","status":"published"}'],[0,'{"slot":900000,"id":"22","status":"waiting"}']];
+  assert.deepEqual({...c.deskJournal_({getSheetByName:()=>({})},100)},{'900000/11':'이미지 제작 대기','900000/22':'published'});
+});
