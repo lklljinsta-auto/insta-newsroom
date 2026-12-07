@@ -104,8 +104,18 @@ function saveSecrets_(settings,secrets){
   writeJson_(settings,'개인 연결 정보.json',{version:2,iv,data:sjcl.codec.base64.fromBits(data)});
 }
 function legacy_(folder){return folder.getFilesByName('인스타 뉴스룸 · 개인 예약 작업 연결').hasNext();}
+function installDriveLink_(book){
+  const url=ScriptApp.getService().getUrl();
+  if(!url||!/^https:\/\/script\.google\.com\/macros\/s\/[A-Za-z0-9_-]+\/exec$/.test(url))return;
+  const tab=book.getSheetByName('내 드라이브')||book.insertSheet('내 드라이브');
+  const last=tab.getLastRow(),hit=last?tab.getRange(1,1,last,1).createTextFinder('뉴스룸 바로가기').matchEntireCell(true).findNext():null;
+  const row=hit?hit.getRow():last+1;
+  const cell=tab.getRange(row,2),formula='=HYPERLINK("'+url+'","Google에서 뉴스룸 열기")';
+  if(!hit)tab.getRange(row,1).setValue('뉴스룸 바로가기');
+  if(cell.getFormula()!==formula)cell.setFormula(formula);
+}
 function setup_(){
-  const folder=root_();sub_(folder,'카드뉴스');sub_(folder,'설정');npSheets_();instructions_(folder);
+  const folder=root_();sub_(folder,'카드뉴스');sub_(folder,'설정');npSheets_();instructions_(folder);installDriveLink_(book_());
   if(legacy_(folder) && !P_().getProperty('nativeCutover'))return;
   let t=npTimers_()[0];if(!t)t=ScriptApp.newTrigger('runNewsPick').timeBased().everyMinutes(1).create();
   P_().setProperty('NP_TIMER_ID',t.getUniqueId());
