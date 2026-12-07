@@ -1,7 +1,7 @@
 <!doctype html><html lang="ko"><head><meta charset="UTF-8"><base target="_top">
 <style>
 *{box-sizing:border-box}body{margin:0;background:#f5f7fb;color:#17243a;font:16px/1.6 system-ui,sans-serif}main{max-width:900px;margin:6vh auto;padding:0 22px}header,p{margin:0 0 12px}h1{font-size:clamp(28px,5vw,42px);letter-spacing:-.055em;margin:0}h2{font-size:21px;margin:0 0 12px}section{background:white;border:1px solid #dbe1ea;border-radius:12px;padding:22px;margin:16px 0}nav{display:flex;flex-wrap:wrap;gap:10px}nav a,button{padding:9px 14px;border-radius:7px;background:#204bb6;color:white;border:0;font:inherit;text-decoration:none;cursor:pointer}label{display:block;margin:10px 0}input:not([type=checkbox]),select{border:1px solid #a8b3c1;border-radius:5px;padding:8px;width:100%;max-width:500px;display:block}button:disabled{opacity:.5}#status{color:#374762}a{color:#1647ad}small{display:block;color:#465771}form{margin-bottom:24px} [hidden]{display:none!important}
-</style></head><body><main><header><h1>인스타 자동 뉴스룸</h1><p id="identity"></p></header><p id="status" role="status">내 드라이브를 여는 중입니다.</p>
+</style></head><body><main><header><h1>인스타 자동 뉴스룸</h1><p id="identity"></p><a href="https://accounts.google.com/AddSession?hl=ko&amp;continue=https%3A%2F%2Fscript.google.com%2Fmacros%2Fs%2FAKfycbx-tFCNPrKBTypFOe9UT2jQAC4Ncc9qrH7OEOOlFVDgmo0ASaOYblTB1MZ9qQJiNWqw%2Fexec%3Fchoose%3D1" target="_top" rel="noreferrer">다른 Google 계정으로 로그인</a></header><p id="status" role="status">Google 계정 확인 중…</p><button id="openAccount" hidden>이 계정으로 뉴스룸 열기</button>
 <div hidden id="workspace"><section><h2>내 뉴스룸</h2><nav id="links"></nav></section>
 <section id="legacyNote" hidden><h2>기존 수집 타이머</h2><p>기존 뉴스룸 자료를 열었습니다. 수집과 게시가 겹치지 않도록 기존 타이머를 중지한 뒤 새 타이머로 전환하세요.</p><label><input type="checkbox" id="stopped"> 기존 타이머를 중지했습니다.</label><button id="cutover">이 Drive에서 수집 시작</button></section>
 <section id="templates"><h2>카드뉴스 템플릿</h2><form id="templateForm">
@@ -24,13 +24,24 @@
 <p id="automatic"></p><button id="toggle"></button></section></div>
 <script>
 const by=id=>document.getElementById(id);
-let data;
+let data,workspaceEmail;
 function fail(error){by('status').textContent=error.message||'저장에 실패했습니다.'; busy(false);}
 function busy(flag){for(const b of document.querySelectorAll('button'))b.disabled=flag;}
-function reload(){google.script.run.withSuccessHandler(draw).withFailureHandler(fail).openWorkspace();}
+function reload(){
+ by('openAccount').disabled=true;by('status').textContent='내 드라이브를 여는 중입니다.';
+ google.script.run.withSuccessHandler(draw).withFailureHandler(fail).openWorkspace(workspaceEmail);
+}
+function identify(location){
+ google.script.run.withFailureHandler(fail).withSuccessHandler(account=>{
+   workspaceEmail=account.email;by('identity').textContent=account.email;
+   if(account.existing && location.parameter.choose!=='1'){reload();return;}
+   by('status').textContent='위 이메일의 Google Drive에 연결합니다.';by('openAccount').hidden=false;
+ }).getWorkspaceAccount();
+}
+by('openAccount').onclick=reload;
 function option(list,x){const o=document.createElement('option');o.value=o.textContent=x;list.add(o);}
 function models(){const f=by('ai').elements;f.model.replaceChildren();data.choices[f.provider.value].forEach(x=>option(f.model,x));if(data.models[f.provider.value])f.model.value=data.models[f.provider.value];}
-function draw(d){data=d;by('identity').textContent=d.email;by('status').textContent='연결된 저장 위치 · 내 드라이브 / 인스타 자동 뉴스룸';by('workspace').hidden=false;
+function draw(d){by('openAccount').hidden=true;data=d;by('identity').textContent=d.email;by('status').textContent='연결된 저장 위치 · 내 드라이브 / 인스타 자동 뉴스룸';by('workspace').hidden=false;
  const nav=by('links');nav.replaceChildren();for(const [label,url] of [[d.menu[0],d.runs],[d.menu[1],d.picks],[d.menu[2],d.accounts],[d.menu[3],d.cards],['프롬프트 폴더',d.promptFolder],['제작 지침',d.prompt],['내 드라이브 폴더',d.root]]){
  const a=document.createElement('a');a.textContent=label;a.href=url;a.target='_blank';a.rel='noopener';nav.append(a);}
  by('templatePath').value=d.templateSettings?.folder?'https://drive.google.com/drive/folders/'+d.templateSettings.folder:'';
@@ -65,5 +76,5 @@ by('ai').elements.provider.onchange=models;
 by('ai').onsubmit=e=>{e.preventDefault();const f=e.target.elements;save({action:'ai',provider:f.provider.value,model:f.model.value,key:f.key.value,free:f.free.checked});};
 by('ig').onsubmit=e=>{e.preventDefault();const f=e.target.elements;save({action:'instagram',login:f.login.value,username:f.username.value,token:f.token.value});};
 by('cutover').onclick=()=>{if(by('stopped').checked)save({action:'cutover',legacyStopped:true});else by('status').textContent='기존 타이머 중지 여부를 확인하세요.';};
-by('toggle').onclick=()=>save({action:'auto',enabled:!data.auto});reload();
+by('toggle').onclick=()=>save({action:'auto',enabled:!data.auto});google.script.url.getLocation(identify);
 </script></main></body></html>

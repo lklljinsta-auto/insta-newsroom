@@ -121,7 +121,15 @@ function setup_(){
   P_().setProperty('NP_TIMER_ID',t.getUniqueId());
 }
 function doGet(){return HtmlService.createHtmlOutputFromFile('Workspace').setTitle(ROOT_NAME_).addMetaTag('viewport','width=device-width, initial-scale=1');}
-function openWorkspace(){
+function getWorkspaceAccount(){
+  const email=Session.getEffectiveUser().getEmail();
+  if(!email)throw Error('Google 계정을 확인할 수 없습니다. 다른 Google 계정으로 로그인하세요.');
+  const existing=DriveApp.getRootFolder().getFoldersByName(ROOT_NAME_).hasNext();
+  return {email,existing};
+}
+function openWorkspace(expectedEmail){
+  const email=Session.getEffectiveUser().getEmail();
+  if(!email || (expectedEmail!==undefined && expectedEmail!==email))throw Error('Google 계정이 바뀌었습니다. 관리 페이지를 다시 여세요.');
   return locked_(()=>{
     setup_();const f=root_(),b=book_(),c=cfg_(f),p=secrets_(sub_(f,'설정'));
     const tabs=npSheets_();

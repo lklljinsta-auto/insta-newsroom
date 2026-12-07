@@ -115,3 +115,14 @@ test('existing Meta receipt is final even if a legacy record lacks its sent flag
   assert.equal(c.deliver_({auto:true,igId:'7'},'token',{},job,()=>{}),true);
   assert.equal(job.status,'게시 완료');
 });
+
+test('checking who is signed in on a shared PC does not provision a newsroom',()=>{
+  let setupCalls=0;
+  const email='owner@example.com';
+  const c=context({Session:{getEffectiveUser:()=>({getEmail:()=>email})},
+    DriveApp:{getRootFolder:()=>({getFoldersByName:()=>({hasNext:()=>false})})}});
+  c.setup_=()=>{setupCalls++;};c.locked_=fn=>fn();
+  assert.deepEqual({...c.getWorkspaceAccount()},{email,existing:false});
+  assert.throws(()=>c.openWorkspace('previous@example.com'),/계정이 바뀌었습니다/);
+  assert.equal(setupCalls,0);
+});
