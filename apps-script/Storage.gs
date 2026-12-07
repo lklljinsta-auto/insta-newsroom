@@ -121,15 +121,10 @@ function setup_(){
   P_().setProperty('NP_TIMER_ID',t.getUniqueId());
 }
 function doGet(){return HtmlService.createHtmlOutputFromFile('Workspace').setTitle(ROOT_NAME_).addMetaTag('viewport','width=device-width, initial-scale=1');}
-function getWorkspaceAccount(){
-  const email=Session.getEffectiveUser().getEmail();
-  if(!email)throw Error('Google 계정을 확인할 수 없습니다. 다른 Google 계정으로 로그인하세요.');
-  const existing=DriveApp.getRootFolder().getFoldersByName(ROOT_NAME_).hasNext();
-  return {email,existing};
-}
 function openWorkspace(expectedEmail){
   const email=Session.getEffectiveUser().getEmail();
-  if(!email || (expectedEmail!==undefined && expectedEmail!==email))throw Error('Google 계정이 바뀌었습니다. 관리 페이지를 다시 여세요.');
+  if(!email)throw Error('Google 계정을 확인할 수 없습니다. 다른 Google 계정으로 로그인하세요.');
+  if(expectedEmail!=null && expectedEmail!==email)throw Error('Google 계정이 바뀌었습니다. 관리 페이지를 다시 여세요.');
   return locked_(()=>{
     setup_();const f=root_(),b=book_(),c=cfg_(f),p=secrets_(sub_(f,'설정'));
     const tabs=npSheets_();
@@ -137,6 +132,6 @@ function openWorkspace(expectedEmail){
     let templates,templateError='';
     try{maintainLegacyTemplateCache_(f,b,c);}catch(e){templateError='기존 타이머의 템플릿 동기화 대기 중입니다.';}
     try{templates=templateInfo_(f,c.templates);}catch(e){templateError=String(e.message||'저장된 템플릿 폴더를 확인하세요.');}
-    return {templates:templates||null,templateError:templateError||'',templateSettings:c.templates||{},legacy:legacy_(f)&&!P_().getProperty('nativeCutover'),choices:AI_,menu:MENU_,root:f.getUrl(),email:Session.getEffectiveUser().getEmail(),runs:tab(tabs.runs),picks:tab(tabs.picks),accounts:tab(tabs.accounts),cards:sub_(f,'카드뉴스').getUrl(),promptFolder:promptFolder_(f).getUrl(),prompt:DocumentApp.openById(instructions_(f)).getUrl(),primary:c.primary,models:c.models||{},registered:Object.keys(p).filter(x=>['openrouter','gemini','groq'].includes(x)),instagram:c.username||'',auto:!!c.auto};
+    return {templates:templates||null,templateError:templateError||'',templateSettings:c.templates||{},legacy:legacy_(f)&&!P_().getProperty('nativeCutover'),choices:AI_,menu:MENU_,root:f.getUrl(),email,runs:tab(tabs.runs),picks:tab(tabs.picks),accounts:tab(tabs.accounts),cards:sub_(f,'카드뉴스').getUrl(),promptFolder:promptFolder_(f).getUrl(),prompt:DocumentApp.openById(instructions_(f)).getUrl(),primary:c.primary,models:c.models||{},registered:Object.keys(p).filter(x=>['openrouter','gemini','groq'].includes(x)),instagram:c.username||'',auto:!!c.auto};
   });
 }

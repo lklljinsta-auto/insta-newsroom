@@ -116,13 +116,24 @@ test('existing Meta receipt is final even if a legacy record lacks its sent flag
   assert.equal(job.status,'게시 완료');
 });
 
-test('checking who is signed in on a shared PC does not provision a newsroom',()=>{
-  let setupCalls=0;
-  const email='owner@example.com';
-  const c=context({Session:{getEffectiveUser:()=>({getEmail:()=>email})},
-    DriveApp:{getRootFolder:()=>({getFoldersByName:()=>({hasNext:()=>false})})}});
-  c.setup_=()=>{setupCalls++;};c.locked_=fn=>fn();
-  assert.deepEqual({...c.getWorkspaceAccount()},{email,existing:false});
+test('opening a newsroom validates the Google session before accessing Drive',()=>{
+  let email='owner@example.com';
+  const c=context({Session:{getEffectiveUser:()=>({getEmail:()=>email})}});
+  c.locked_=()=> 'opened';
+  assert.equal(c.openWorkspace(null),'opened');
+  assert.equal(c.openWorkspace(email),'opened');
   assert.throws(()=>c.openWorkspace('previous@example.com'),/계정이 바뀌었습니다/);
-  assert.equal(setupCalls,0);
+  email='';
+  assert.throws(()=>c.openWorkspace(null),/Google 계정을 확인/);
+});
+
+test('workspace startup opens immediately with one server request',()=>{
+  const html=fs.readFileSync(__dirname+'/../apps-script/Workspace.html','utf8');
+  const elements=new Map(),calls=[];
+  const server={withSuccessHandler(){return this;},withFailureHandler(){return this;},
+    openWorkspace(account){calls.push(account);}};
+  const document={getElementById(id){if(!elements.has(id))elements.set(id,{elements:{provider:{}}});return elements.get(id);}};
+  vm.runInNewContext(html.match(/<script>([\s\S]*?)<\/script>/)[1],{google:{script:{run:server}},document});
+  assert.deepEqual(calls,[null]);
+  assert.doesNotMatch(html,/이 계정으로 뉴스룸 열기/);
 });
