@@ -18,7 +18,12 @@ function configure(input){
       }else{account=graph_(login,token,'me',{fields:'user_id,username'});}
       if(account?.username?.toLowerCase()!==handle||!/^\d+$/.test(account.user_id||account.id))throw Error('토큰과 게시 대상 계정이 일치하지 않습니다.');
       keys.instagram=token;c.username=handle;c.igId=String(account.user_id||account.id);c.login=login;c.auto=false;
+    }else if(input.action==='cutover'){
+      if(input.legacyStopped!==true)throw Error('기존 타이머 중지 여부를 확인하세요.');
+      P_().setProperty('nativeCutover','1');setup_();
     }else if(input.action==='auto'){
+      if(input.enabled && legacy_(folder) && !P_().getProperty('nativeCutover'))throw Error('기존 타이머에서 전환한 후 시작하세요.');
+      if(!input.enabled)cleanTransfers_(0,true);
       if(input.enabled && (!keys.instagram||!c.igId))throw Error('게시 계정을 먼저 연결하세요.');c.auto=input.enabled===true;
     }else throw Error('설정 항목을 확인하세요.');
     saveSecrets_(settings,keys);writeJson_(settings,'운영 설정.json',c);return true;

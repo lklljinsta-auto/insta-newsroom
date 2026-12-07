@@ -53,8 +53,10 @@ function saveSecrets_(settings,secrets){
   const data=sjcl.mode.ccm.encrypt(new sjcl.cipher.aes(cryptKey_()),sjcl.codec.utf8String.toBits(JSON.stringify(secrets)),sjcl.codec.hex.toBits(iv),[],128);
   writeJson_(settings,'개인 연결 정보.json',{iv,data:sjcl.codec.base64.fromBits(data)});
 }
+function legacy_(folder){return folder.getFilesByName('인스타 뉴스룸 · 개인 예약 작업 연결').hasNext();}
 function setup_(){
   const folder=root_();sub_(folder,'카드뉴스');sub_(folder,'설정');npSheets_();instructions_(folder);
+  if(legacy_(folder) && !P_().getProperty('nativeCutover'))return;
   let t=npTimers_()[0];if(!t)t=ScriptApp.newTrigger('runNewsPick').timeBased().everyMinutes(1).create();
   P_().setProperty('NP_TIMER_ID',t.getUniqueId());
 }
@@ -64,6 +66,6 @@ function openWorkspace(){
     setup_();const f=root_(),b=book_(),c=cfg_(f),p=secrets_(sub_(f,'설정'));
     const tabs=npSheets_();
     const tab=s=>b.getUrl()+'#gid='+s.getSheetId();
-    return {choices:AI_,menu:MENU_,root:f.getUrl(),email:Session.getEffectiveUser().getEmail(),runs:tab(tabs.runs),picks:tab(tabs.picks),accounts:tab(tabs.accounts),cards:sub_(f,'카드뉴스').getUrl(),prompt:DocumentApp.openById(instructions_(f)).getUrl(),primary:c.primary,models:c.models||{},registered:Object.keys(p).filter(x=>['openrouter','gemini','groq'].includes(x)),instagram:c.username||'',auto:!!c.auto};
+    return {legacy:legacy_(f)&&!P_().getProperty('nativeCutover'),choices:AI_,menu:MENU_,root:f.getUrl(),email:Session.getEffectiveUser().getEmail(),runs:tab(tabs.runs),picks:tab(tabs.picks),accounts:tab(tabs.accounts),cards:sub_(f,'카드뉴스').getUrl(),prompt:DocumentApp.openById(instructions_(f)).getUrl(),primary:c.primary,models:c.models||{},registered:Object.keys(p).filter(x=>['openrouter','gemini','groq'].includes(x)),instagram:c.username||'',auto:!!c.auto};
   });
 }

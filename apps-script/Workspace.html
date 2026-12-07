@@ -3,6 +3,7 @@
 *{box-sizing:border-box}body{margin:0;background:#f5f7fb;color:#17243a;font:16px/1.6 system-ui,sans-serif}main{max-width:900px;margin:6vh auto;padding:0 22px}header,p{margin:0 0 12px}h1{font-size:clamp(28px,5vw,42px);letter-spacing:-.055em;margin:0}h2{font-size:21px;margin:0 0 12px}section{background:white;border:1px solid #dbe1ea;border-radius:12px;padding:22px;margin:16px 0}nav{display:flex;flex-wrap:wrap;gap:10px}nav a,button{padding:9px 14px;border-radius:7px;background:#204bb6;color:white;border:0;font:inherit;text-decoration:none;cursor:pointer}label{display:block;margin:10px 0}input:not([type=checkbox]),select{border:1px solid #a8b3c1;border-radius:5px;padding:8px;width:100%;max-width:500px;display:block}button:disabled{opacity:.5}#status{color:#374762}a{color:#1647ad}small{display:block;color:#465771}form{margin-bottom:24px} [hidden]{display:none!important}
 </style></head><body><main><header><h1>인스타 자동 뉴스룸</h1><p id="identity"></p></header><p id="status" role="status">내 드라이브를 여는 중입니다.</p>
 <div hidden id="workspace"><section><h2>내 뉴스룸</h2><nav id="links"></nav></section>
+<section id="legacyNote" hidden><h2>기존 수집 타이머</h2><p>기존 뉴스룸 자료를 열었습니다. 수집과 게시가 겹치지 않도록 기존 타이머를 중지한 뒤 새 타이머로 전환하세요.</p><label><input type="checkbox" id="stopped"> 기존 타이머를 중지했습니다.</label><button id="cutover">이 Drive에서 수집 시작</button></section>
 <section><h2>AI 설정</h2><p id="registered"></p><form id="ai">
 <label>원고 제작 서비스<select name="provider"></select></label><label>무료 모델<select name="model"></select></label>
 <label>API 키<input type="password" name="key" autocomplete="new-password" placeholder="키를 새로 등록하거나 교체할 때 입력"></label>
@@ -23,12 +24,13 @@ function models(){const f=by('ai').elements;f.model.replaceChildren();data.choic
 function draw(d){data=d;by('identity').textContent=d.email;by('status').textContent='연결된 저장 위치 · 내 드라이브 / 인스타 자동 뉴스룸';by('workspace').hidden=false;
  const nav=by('links');nav.replaceChildren();for(const [label,url] of [[d.menu[0],d.runs],[d.menu[1],d.picks],[d.menu[2],d.accounts],[d.menu[3],d.cards],['제작 지침',d.prompt],['내 드라이브 폴더',d.root]]){
  const a=document.createElement('a');a.textContent=label;a.href=url;a.target='_blank';a.rel='noopener';nav.append(a);}
- const f=by('ai').elements;f.provider.replaceChildren();Object.keys(d.choices).forEach(x=>option(f.provider,x));f.provider.value=d.primary;models();f.key.value='';f.free.checked=false;
+ by('legacyNote').hidden=!d.legacy;const f=by('ai').elements;f.provider.replaceChildren();Object.keys(d.choices).forEach(x=>option(f.provider,x));f.provider.value=d.primary;models();f.key.value='';f.free.checked=false;
  by('registered').textContent='등록한 서비스 · '+(d.registered.join(', ')||'없음');by('connected').textContent=d.instagram?'연결된 계정 · @'+d.instagram:'연결된 계정 없음';
  by('ig').elements.token.value='';by('automatic').textContent=d.auto?'자동 게시 중':'자동 게시 중지';by('toggle').textContent=d.auto?'자동 게시 중지':'자동 게시 시작';busy(false);by('toggle').disabled=!d.instagram;}
 function save(v){busy(true);by('status').textContent='저장 중입니다.';google.script.run.withSuccessHandler(reload).withFailureHandler(fail).configure(v);}
 by('ai').elements.provider.onchange=models;
 by('ai').onsubmit=e=>{e.preventDefault();const f=e.target.elements;save({action:'ai',provider:f.provider.value,model:f.model.value,key:f.key.value,free:f.free.checked});};
 by('ig').onsubmit=e=>{e.preventDefault();const f=e.target.elements;save({action:'instagram',login:f.login.value,username:f.username.value,token:f.token.value});};
+by('cutover').onclick=()=>{if(by('stopped').checked)save({action:'cutover',legacyStopped:true});else by('status').textContent='기존 타이머 중지 여부를 확인하세요.';};
 by('toggle').onclick=()=>save({action:'auto',enabled:!data.auto});reload();
 </script></main></body></html>
