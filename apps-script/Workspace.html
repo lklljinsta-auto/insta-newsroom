@@ -1,0 +1,34 @@
+<!doctype html><html lang="ko"><head><meta charset="UTF-8"><base target="_top">
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f5f7fb;color:#17243a;font:16px/1.6 system-ui,sans-serif}main{max-width:900px;margin:6vh auto;padding:0 22px}header,p{margin:0 0 12px}h1{font-size:clamp(28px,5vw,42px);letter-spacing:-.055em;margin:0}h2{font-size:21px;margin:0 0 12px}section{background:white;border:1px solid #dbe1ea;border-radius:12px;padding:22px;margin:16px 0}nav{display:flex;flex-wrap:wrap;gap:10px}nav a,button{padding:9px 14px;border-radius:7px;background:#204bb6;color:white;border:0;font:inherit;text-decoration:none;cursor:pointer}label{display:block;margin:10px 0}input:not([type=checkbox]),select{border:1px solid #a8b3c1;border-radius:5px;padding:8px;width:100%;max-width:500px;display:block}button:disabled{opacity:.5}#status{color:#374762}a{color:#1647ad}small{display:block;color:#465771}form{margin-bottom:24px} [hidden]{display:none!important}
+</style></head><body><main><header><h1>인스타 자동 뉴스룸</h1><p id="identity"></p></header><p id="status" role="status">내 드라이브를 여는 중입니다.</p>
+<div hidden id="workspace"><section><h2>내 뉴스룸</h2><nav id="links"></nav></section>
+<section><h2>AI 설정</h2><p id="registered"></p><form id="ai">
+<label>원고 제작 서비스<select name="provider"></select></label><label>무료 모델<select name="model"></select></label>
+<label>API 키<input type="password" name="key" autocomplete="new-password" placeholder="키를 새로 등록하거나 교체할 때 입력"></label>
+<label><input name="free" type="checkbox"> 이 키는 유료 결제가 비활성화된 무료 계정의 키입니다.</label>
+<button>AI 설정 저장</button></form></section>
+<section><h2>인스타 계정 연동</h2><p id="connected"></p><form id="ig">
+<label>게시 계정 사용자 이름<input name="username" required></label><label>Meta에서 토큰을 발급한 화면<select name="login"><option value="unified">API setup with Unified login</option><option value="instagram">API setup with Instagram login</option></select></label>
+<label>액세스 토큰<input name="token" type="password" autocomplete="new-password" required></label><button>계정 연결</button></form>
+<p id="automatic"></p><button id="toggle"></button></section></div>
+<script>
+const by=id=>document.getElementById(id);
+let data;
+function fail(error){by('status').textContent=error.message||'저장에 실패했습니다.'; busy(false);}
+function busy(flag){for(const b of document.querySelectorAll('button'))b.disabled=flag;}
+function reload(){google.script.run.withSuccessHandler(draw).withFailureHandler(fail).openWorkspace();}
+function option(list,x){const o=document.createElement('option');o.value=o.textContent=x;list.add(o);}
+function models(){const f=by('ai').elements;f.model.replaceChildren();data.choices[f.provider.value].forEach(x=>option(f.model,x));if(data.models[f.provider.value])f.model.value=data.models[f.provider.value];}
+function draw(d){data=d;by('identity').textContent=d.email;by('status').textContent='연결된 저장 위치 · 내 드라이브 / 인스타 자동 뉴스룸';by('workspace').hidden=false;
+ const nav=by('links');nav.replaceChildren();for(const [label,url] of [[d.menu[0],d.runs],[d.menu[1],d.picks],[d.menu[2],d.accounts],[d.menu[3],d.cards],['제작 지침',d.prompt],['내 드라이브 폴더',d.root]]){
+ const a=document.createElement('a');a.textContent=label;a.href=url;a.target='_blank';a.rel='noopener';nav.append(a);}
+ const f=by('ai').elements;f.provider.replaceChildren();Object.keys(d.choices).forEach(x=>option(f.provider,x));f.provider.value=d.primary;models();f.key.value='';f.free.checked=false;
+ by('registered').textContent='등록한 서비스 · '+(d.registered.join(', ')||'없음');by('connected').textContent=d.instagram?'연결된 계정 · @'+d.instagram:'연결된 계정 없음';
+ by('ig').elements.token.value='';by('automatic').textContent=d.auto?'자동 게시 중':'자동 게시 중지';by('toggle').textContent=d.auto?'자동 게시 중지':'자동 게시 시작';busy(false);by('toggle').disabled=!d.instagram;}
+function save(v){busy(true);by('status').textContent='저장 중입니다.';google.script.run.withSuccessHandler(reload).withFailureHandler(fail).configure(v);}
+by('ai').elements.provider.onchange=models;
+by('ai').onsubmit=e=>{e.preventDefault();const f=e.target.elements;save({action:'ai',provider:f.provider.value,model:f.model.value,key:f.key.value,free:f.free.checked});};
+by('ig').onsubmit=e=>{e.preventDefault();const f=e.target.elements;save({action:'instagram',login:f.login.value,username:f.username.value,token:f.token.value});};
+by('toggle').onclick=()=>save({action:'auto',enabled:!data.auto});reload();
+</script></main></body></html>
