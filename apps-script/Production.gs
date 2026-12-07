@@ -29,6 +29,24 @@ function configure(input){
     saveSecrets_(settings,keys);writeJson_(settings,'운영 설정.json',c);return true;
   });
 }
+// Called under the user's lock when opening the account panel or running its timer.
+function syncInstagramUsername_(settings,config,token){
+  if(!token||!/^\d+$/.test(config.igId||''))return;
+  const cache=CacheService.getUserCache(),key='ig-profile:'+config.igId;
+  if(cache.get(key))return;
+  cache.put(key,'1',60);
+  const unified=config.login==='unified';
+  let profile;
+  try{profile=graph_(config.login,token,unified?config.igId:'me',{fields:unified?'id,username':'user_id,username'});}
+  catch(e){return;}
+  const id=unified?profile.id:(profile.user_id||profile.id);
+  if(id!==config.igId||typeof profile.username!=='string'||!/^[a-z0-9_.]{1,30}$/i.test(profile.username))return;
+  const username=profile.username.toLowerCase();
+  if(username!==config.username){
+    config.username=username;
+    writeJson_(settings,'운영 설정.json',config);
+  }
+}
 function http_(url,options){
   const res=UrlFetchApp.fetch(url,{...options,followRedirects:false,muteHttpExceptions:true});
   const code=res.getResponseCode();

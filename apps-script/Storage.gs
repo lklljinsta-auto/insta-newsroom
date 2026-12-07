@@ -132,10 +132,19 @@ function doGet(e){
   const out=HtmlService.createHtmlOutput(html).setTitle(ROOT_NAME_).addMetaTag('viewport','width=device-width, initial-scale=1');
   return bridge?out.setXFrameOptionsMode(HtmlService.XFrameOptionsMode.ALLOWALL):out;
 }
-function openWorkspace(expectedEmail){
+function openWorkspace(expectedEmail,view){
   const email=Session.getEffectiveUser().getEmail();
   if(!email)throw Error('Google 계정을 확인할 수 없습니다. 다른 Google 계정으로 로그인하세요.');
   if(expectedEmail!=null && expectedEmail!==email)throw Error('Google 계정이 바뀌었습니다. 관리 페이지를 다시 여세요.');
+  if(view==='instagram'){
+    return locked_(()=>{
+      const root=root_(),settings=sub_(root,'설정'),c=cfg_(root);
+      syncInstagramUsername_(settings,c,secrets_(settings).instagram);
+      const legacy=legacy_(root)&&!P_().getProperty('nativeCutover');
+      const archive=legacy?readJson_(settings,'뉴스룸 설정.json',null):null;
+      return {email,legacy,instagram:c.username||'',archived:{instagram:archive?.instagram?.username||''}};
+    });
+  }
   return locked_(()=>{
     setup_();const f=root_(),b=book_(),c=cfg_(f),p=secrets_(sub_(f,'설정'));
     const tabs=npSheets_();

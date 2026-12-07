@@ -49,7 +49,8 @@ function runNewsPick(){
     function save(){writeJson_(archive,RECORD_,job);if(journal){npHeader_(tables.runs,NP_RUN_HEADERS.concat(['제작·게시 상태','인스타 게시 ID']));tables.runs.getRange(journal,11).setValue(job.status);tables.runs.getRange(journal,12).setNumberFormat('@').setValue(job.mediaId||'');}}
     try{
       if(job.status==='게시 완료'){props.setProperty('nativeDone',String(slot));return;}
-      const keys=secrets_(sub_(folder,'설정'));
+      const settings=sub_(folder,'설정'),keys=secrets_(settings);
+      syncInstagramUsername_(settings,c,keys.instagram);
       if(!job.sent&&!job.mediaId&&(!job.draft||job.draft.slides?.length!==2)){
         const prompt=DocumentApp.openById(instructions_(folder)).getBody().getText().trim();if(!prompt)throw Error('제작 지침을 기다리는 중입니다.');
         if(![c.primary,'openrouter','gemini','groq'].some(k=>keys[k]))throw Error('등록된 무료 API 키 없음');

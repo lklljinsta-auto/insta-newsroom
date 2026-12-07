@@ -32,7 +32,7 @@
     const m=event.data;
     if(event.origin!==origin||event.source!==window.top||!m||m.channel!==channel||m.type!=='desk-call'||!Number.isSafeInteger(m.seq))return;
     const runner=google.script.run.withSuccessHandler(value=>reply({type:'desk-result',seq:m.seq,value})).withFailureHandler(()=>reply({type:'desk-result',seq:m.seq,error:'Google Drive 요청을 완료할 수 없습니다. 계정과 파일 상태를 확인하세요.'}));
-    if(m.method==='open')runner.openWorkspace(m.email||null);
+    if(m.method==='open')runner.openWorkspace(m.email||null,m.params?.view);
     else if(['dashboard','accounts','card','collect','configure','templateScan','templateSave'].includes(m.method))
       runner.deskAction(m.email,m.method,m.params||{});
   });

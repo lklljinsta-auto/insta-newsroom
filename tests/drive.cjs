@@ -228,3 +228,16 @@ test('each page can select a verified editorial subject and invalid subject valu
   assert.equal(c.storyScene_(item,[body,cover]).kind,'energy');
   assert.equal(c.storyScene_(item,[{...body,visualTopic:'arbitrary-url-input'}]).kind,'energy');
 });
+
+test('a renamed publishing account is saved in its Drive; another ID cannot overwrite it',()=>{
+  const config={igId:'123',username:'old',auto:true,login:'unified'},saved=[];
+  const c=context({CacheService:{getUserCache:()=>({get:()=>null,put:()=>{}})}});
+  c.writeJson_=(folder,name,value)=>saved.push([folder,name,value.username]);
+  c.graph_=()=>({id:'999',username:'other'});
+  c.syncInstagramUsername_('folder',config,'fixture');
+  assert.equal(saved.length,0);
+  c.graph_=()=>({id:'123',username:'new.name'});
+  c.syncInstagramUsername_('folder',config,'fixture');
+  assert.deepEqual(saved,[['folder','운영 설정.json','new.name']]);
+  assert.equal(config.auto,true);
+});

@@ -61,10 +61,29 @@ export function AiPanel({data:d,refresh}:Owner){
 }
 export function AccountPanel({data:d,refresh}:Owner){
   const [name,setName]=useState(''),[login,setLogin]=useState('unified'),[token,setToken]=useState('');const {busy,message,save}=useSave(refresh);
-  const active=d.legacy?d.archived?.instagram:d.instagram;
+  const [profile,setProfile]=useState<any>(null);
+  useEffect(()=>{
+    let closed=false,loading=false;
+    setProfile(null);
+    async function check(){
+      if(loading||document.visibilityState==='hidden')return;
+      loading=true;
+      try{
+        const value=await rpc('open',{view:'instagram'});
+        if(!closed&&value.email===d.email)setProfile(value);
+      }catch{/* Keep the last confirmed name while the user's Drive is unavailable. */}
+      finally{loading=false;}
+    }
+    void check();
+    const timer=window.setInterval(check,60000);
+    document.addEventListener('visibilitychange',check);
+    return ()=>{closed=true;clearInterval(timer);document.removeEventListener('visibilitychange',check);};
+  },[d.email,d.legacy,d.instagram,d.archived?.instagram]);
+  const names=profile?.email===d.email&&profile.legacy===d.legacy?profile:d;
+  const active=d.legacy?names.archived?.instagram:names.instagram;
   return <div className="desk-panels"><div className="connection-layout"><section className="panel"><div className="panel-head"><h2>인스타그램 계정</h2><Link2 size={19}/></div>
   <form className="desk-fields" onSubmit={e=>{e.preventDefault();void save('configure',{action:'instagram',username:name,token,login});setToken('');}}>
-  <strong>{active?'연결된 게시 계정 · @'+active:'연결된 게시 계정 없음'}</strong>{d.legacy&&d.instagram&&<p>개인 Drive 타이머에 연결 · @{d.instagram}</p>}
+  <strong>{active?'연결된 게시 계정 · @'+active:'연결된 게시 계정 없음'}</strong>{d.legacy&&names.instagram&&<p>개인 Drive 타이머에 연결 · @{names.instagram}</p>}
   <label>인스타그램 사용자 이름<input value={name} required onChange={e=>setName(e.target.value)}/></label><label>Meta에서 토큰을 발급한 화면<select value={login} onChange={e=>setLogin(e.target.value)}><option value="unified">API setup with Unified login</option><option value="instagram">API setup with Instagram login</option></select></label>
   <label>액세스 토큰<input type="password" autoComplete="new-password" required value={token} onChange={e=>setToken(e.target.value)}/></label><button className="primary" disabled={busy}>계정 연결</button></form></section>
   <section className="panel"><div className="panel-head"><h2>인스타 자동 게시</h2></div><div className="desk-fields"><strong>{(d.legacy?d.archived?.auto:d.auto)?'자동 게시 중':'자동 게시 중지'}</strong>{d.legacy?<p>기존 타이머 사용 중 · 전환 설정은 내 Google Drive에서 열 수 있습니다.</p>:<button className="secondary" disabled={busy||!d.instagram} onClick={()=>save('configure',{action:'auto',enabled:!d.auto})}>{d.auto?'자동 게시 중지':'자동 게시 시작'}</button>}</div></section></div>
