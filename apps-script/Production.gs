@@ -2,6 +2,10 @@ const AI_={openrouter:['openrouter/free'],gemini:['gemini-3.1-flash-lite','gemin
 function configure(input){
   return locked_(()=>{
     const folder=root_(),settings=sub_(folder,'설정'),c=cfg_(folder),keys=secrets_(settings);
+    if(input.aiRevision!==undefined){
+      if((c.aiRevision||'initial')!==input.aiRevision)throw Error('다른 창에서 AI 설정이 바뀌었습니다. 다시 불러오세요.');
+      c.aiRevision=Utilities.getUuid();
+    }
     if(input.action==='aiDelete'||input.action==='aiAdd'||(input.action==='ai'&&customId_(input.provider))){
       customSetup_(input,c,keys);
     }else if(input.action==='ai'){

@@ -87,6 +87,7 @@ function deskAction(expected,method,params) {
   const p=params||{};
   if(method==='card'&&Number.isSafeInteger(p.slot))return cachedDeskPreview_(p);
   if(['accounts','configure','templateSave','collect'].includes(method))clearDeskSeed_();
+  if(method==='configure'&&p.action==='composer')return composer_(expected,p.change);
   if(method==='configure')return configure(p);
   if(method==='templateScan')return previewTemplateFolder(String(p.path||''));
   if(method==='templateSave')return saveTemplateSettings(p);

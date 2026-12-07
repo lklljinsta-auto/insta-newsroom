@@ -8,7 +8,7 @@ import {
   useRef,
   useState,
 } from "react";
-import { initialDesk, openDesk, rpc, otherGoogleAccount, chooseAccount, signIn, watchGoogleOwner, home } from './drive';
+import { initialDesk, openDesk, openComposer, rpc, otherGoogleAccount, chooseAccount, signIn, watchGoogleOwner, home } from './drive';
 import { StoragePanel, AccountPanel, CardsPanel, AiPanel, createCardReader } from './Panels';
 import {
   Images,
@@ -405,6 +405,7 @@ export default function Home(){
     }catch(e){if(id===attempt.current)setEntryError(readableError(e));}
   }
   useEffect(()=>{void loadAccount('startup').catch(()=>{});},[loadAccount]);
+  useEffect(()=>{if(account?.email)void openComposer().catch(()=>{});},[account?.email]);
   return <Newsroom key={session} account={account} entryError={entryError}
     refreshIdentity={refreshIdentity} retry={retry} login={login}/>;
 }
@@ -413,7 +414,10 @@ function Newsroom({account,entryError,refreshIdentity,retry,login}:{
 }){
   const [googleOwner,setGoogleOwner]=useState('');
   useEffect(()=>watchGoogleOwner(setGoogleOwner),[]);
-  const [tab, setTab] = useState<Tab>("overview");
+  const [tab, setTab] = useState<Tab>(() => {
+    const requested = window.location.hash.slice(1);
+    return tabs.some(t => t.key === requested) ? requested as Tab : "overview";
+  });
   const [data, setData] = useState<Snapshot | null>(account?.snapshot??null);
   const [timer, setTimer] = useState<number | null>(account?.snapshot?.now??null);
   const [error, setError] = useState("");
@@ -704,7 +708,8 @@ function Newsroom({account,entryError,refreshIdentity,retry,login}:{
             <button onClick={retry}>다시 시도</button>
             {!account&&<a href={chooseAccount} target="_top" onClick={e=>{e.preventDefault();login(false);}}>Google 계정으로 로그인</a>}
           </div>}
-          {!account && !entryError &&
+          {tab==="ai-settings" && <AiPanel owner={googleOwner}/> }
+          {!account && tab!=="ai-settings" && !entryError &&
             <p className="notice" role="status">내 Drive에서 뉴스룸 자료를 불러오는 중입니다.</p>}
           {(account||tab==="overview") && <>
           {error &&
@@ -1065,7 +1070,6 @@ function Newsroom({account,entryError,refreshIdentity,retry,login}:{
             </section>
           )}
           {tab==="drive" && <StoragePanel data={account} refresh={refreshIdentity}/>}
-          {tab==="ai-settings" && <AiPanel data={account} refresh={refreshIdentity}/>}
           {tab==="connection" && <AccountPanel data={account} refresh={refreshIdentity}/>}
           {tab==="publishing" && <CardsPanel read={readCard} journal={(data as any)?.journal||account.journal} picks={picks} accounts={accounts} initial={productionJob} data={account} connect={()=>go("connection")}/>}
           </>}

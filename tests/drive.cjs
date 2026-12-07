@@ -270,3 +270,23 @@ test('custom AI registration binds its key to its endpoint and removes only the 
   assert.throws(()=>c.customSetup_({action:'aiDelete',provider:'instagram'},cfg,keys),/등록/);
   c.customSetup_({action:'aiDelete',provider:custom},cfg,keys);assert.equal(cfg.primary,'groq');assert.deepEqual(keys,{groq:'test-original',instagram:'test-instagram'});
 });
+test('composer routes edits to the connected newsroom without reading its cards or spreadsheet',()=>{
+  const cache=new Map(), calls=[];
+  const c=context({CacheService:{getUserCache:()=>({get:k=>cache.get(k)||null,put:(k,v)=>cache.set(k,v),remove:k=>cache.delete(k)})}});
+  vm.runInContext(fs.readFileSync(__dirname+'/../apps-script/Composer.gs','utf8'),c);
+  c.root_=()=>({getId:()=>'owner-folder'});c.sub_=()=>({});c.legacy_=()=>true;
+  c.PropertiesService={getUserProperties:()=>({getProperty:()=>null})};
+  c.readJson_=(_,n)=>n==='뉴스룸 설정.json'?{ai:{namespace:'legacy'}}:{};
+  c.ScriptApp={getIdentityToken:()=>'test-fixture'};
+  c.customId_=id=>id.startsWith('custom-');c.clearDeskSeed_=()=>{};c.Utilities={getUuid:()=>'v2'};
+  c.UrlFetchApp={fetch:(url,options)=>{
+    assert.equal(new URL(url).pathname,'/api/drive-ai');const body=JSON.parse(options.payload);calls.push(body);
+    assert.equal(options.followRedirects,false);
+    return {getResponseCode:()=>200,getContentText:()=>JSON.stringify({provider:'custom-1',revision:'r2',registered:[{provider:'custom-1',label:'새 서비스',model:'my-model'}]})};
+  }};
+  const view=c.composer_('owner',null);
+  assert.equal(view.custom['custom-1'].label,'새 서비스');assert.equal(calls.length,1);
+  c.composer_('owner',null);assert.equal(calls.length,1);
+  c.composer_('owner',{action:'delete',target:'custom-1',revision:'r2',folder:'different',namespace:'bogus'});
+  assert.deepEqual(calls.at(-1),{folder:'owner-folder',namespace:'legacy',action:'delete',revision:'r2',target:'custom-1'});
+});

@@ -4,6 +4,7 @@
   "exceptionLogging": "NONE",
   "dependencies": {"enabledAdvancedServices": [{"userSymbol": "Drive", "serviceId": "drive", "version": "v3"}, {"userSymbol": "Slides", "serviceId": "slides", "version": "v1"}]},
   "oauthScopes": [
+    "openid",
     "https://www.googleapis.com/auth/userinfo.email",
     "https://www.googleapis.com/auth/drive",
     "https://www.googleapis.com/auth/documents",

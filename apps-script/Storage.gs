@@ -136,6 +136,7 @@ function openWorkspace(expectedEmail,view){
   const email=Session.getEffectiveUser().getEmail();
   if(!email)throw Error('Google 계정을 확인할 수 없습니다. 다른 Google 계정으로 로그인하세요.');
   if(expectedEmail!=null && expectedEmail!==email)throw Error('Google 계정이 바뀌었습니다. 관리 페이지를 다시 여세요.');
+  if(view==='composer')return composer_(email,null);
   if(view==='startup'||view==='refresh')return loadDeskStartup_(email,view==='refresh');
   if(view==='instagram'){
     return locked_(()=>{

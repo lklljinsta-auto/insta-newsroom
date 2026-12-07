@@ -79,7 +79,7 @@ function connect(){
 }
 // Open Google in a first-party context when the browser blocks embedded sign-in.
 export function signIn(add=false):Promise<void>{
-  sessionVersion++;updateOwner('');
+  sessionVersion++;composerCache=null;composerLoad=null;updateOwner('');
   const dest=add?otherGoogleAccount:service;
   if(native||location.origin!==githubOrigin){window.open(dest,'_top');return new Promise(()=>{});}
   cancelConnection?.();peer=null;email=null;
@@ -134,6 +134,22 @@ export function initialDesk(){
     if(!value?.snapshot||value.email!==googleOwner)return null;
     email=value.email;return value;
   }catch{return null;}
+}
+let composerCache:{value:any;time:number}|null=null;
+let composerLoad:Promise<any>|null=null;
+export function rememberComposer(d:any){if(d?.email===email)composerCache={value:d,time:Date.now()};}
+export function openComposer(force=false){
+  if(!force&&composerCache&&composerCache.value.email===googleOwner&&Date.now()-composerCache.time<45000)return Promise.resolve(composerCache.value);
+  if(composerLoad)return composerLoad;
+  const work=fetchComposer().then(d=>{rememberComposer(d);return d;});
+  composerLoad=work;work.finally(()=>{if(composerLoad===work)composerLoad=null;}).catch(()=>{});
+  return work;
+}
+async function fetchComposer(){
+  const version=sessionVersion;
+  const d=await rpc('open',{view:'composer'});
+  if(version!==sessionVersion||!d?.email||(googleOwner&&googleOwner!==d.email))throw Error('Google 계정이 바뀌었습니다. 다시 로그인하세요.');
+  email=d.email;updateOwner(d.email);return d;
 }
 export async function openDesk(view:'startup'|'refresh'='startup'){
   const version=sessionVersion;
