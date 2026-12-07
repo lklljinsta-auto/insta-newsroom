@@ -12,14 +12,15 @@ function deskSeed_(email){
     return data.email===email?data:null;
   }catch(e){return null;}
 }
-function rememberDesk_(data){
+function rememberDesk_(data,generation){
   try{
     const cache=CacheService.getUserCache(),rev=Utilities.getUuid();
     const bytes=Utilities.gzip(Utilities.newBlob(JSON.stringify(data),'application/json')).getBytes();
     const chunks=Utilities.base64Encode(bytes).match(/.{1,80000}/g);
     if(!chunks||chunks.length>16)return;
     const parts={};chunks.forEach((s,i)=>parts[rev+':'+i]=s);
-    cache.putAll(parts,900);cache.put(DESK_SEED_,JSON.stringify({email:data.email,n:chunks.length,rev}),840);
+    cache.putAll(parts,21600);
+    if(cache.get(DESK_SEED_+':generation')===generation)cache.put(DESK_SEED_,JSON.stringify({email:data.email,n:chunks.length,rev}),21540);
   }catch(e){/* A cache miss only affects the next open. */}
 }
 function workspaceHtml_(html,bridge){
@@ -96,8 +97,38 @@ function existingDesk_(email){
 function loadDeskStartup_(email,force){
   const saved=force?null:deskSeed_(email);
   if(saved&&Date.now()-saved.loadedAt<45000)return saved;
+  const generation=CacheService.getUserCache().get(DESK_SEED_+':generation');
   const data=existingDesk_(email)||openWorkspace(email,'full');
-  data.loadedAt=Date.now();rememberDesk_(data);return data;
+  data.loadedAt=Date.now();rememberDesk_(data,generation);return data;
+}
+function clearDeskSeed_(){
+  const cache=CacheService.getUserCache();
+  cache.put(DESK_SEED_+':generation',Utilities.getUuid(),21600);
+  cache.remove(DESK_SEED_);
+}
+function cachedDeskPreview_(p){
+  const key='desk-preview-v1:'+p.slot+'/'+p.id+'/'+(p.page||0);
+  const cache=CacheService.getUserCache();
+  try{const saved=cache.get(key);if(saved)return JSON.parse(saved);}catch(e){}
+  const result=deskPreview_(p);
+  const text=JSON.stringify(result);
+  try{if(text.length<75000&&(typeof result==='string'||result.permalink||result.count))cache.put(key,text,90);}catch(e){}
+  return result;
+}
+// Reuse the existing user's timer after its own work and after releasing its lock.
+function warmDeskAfterCycle_(started){
+  try{
+    if(Date.now()-started>240000)return;
+    const cache=CacheService.getUserCache(),quarter=String(Math.floor(Date.now()/900000));
+    if(cache.get('desk-warmed-quarter')===quarter)return;
+    cache.put('desk-warmed-quarter',quarter,900);
+    const email=Session.getEffectiveUser().getEmail();
+    if(!email)return;
+    const generation=cache.get(DESK_SEED_+':generation');
+    const data=existingDesk_(email);
+    if(!data)return;
+    data.loadedAt=Date.now();rememberDesk_(data,generation);
+  }catch(e){/* A preview refresh must not affect the collector's outcome. */}
 }
 function deskPreview_(params){
   const id=String(params.id||''),slot=params.slot,page=params.page;

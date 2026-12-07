@@ -118,5 +118,7 @@ function maintainLegacyTemplateCache_(root,book,config){
 }
 
 function refreshLegacyTemplateCache(){
-  return locked_(()=>{const root=root_();maintainLegacyTemplateCache_(root,book_(),cfg_(root));});
+  const deskStarted=Date.now();
+  try{return locked_(()=>{const root=root_();maintainLegacyTemplateCache_(root,book_(),cfg_(root));});}
+  finally{warmDeskAfterCycle_(deskStarted);}
 }

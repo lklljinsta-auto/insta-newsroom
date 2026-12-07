@@ -85,8 +85,8 @@ function deskCard_(book,root,id,page){
 function deskAction(expected,method,params) {
   requireDeskUser_(expected);
   const p=params||{};
-  if(method==='card'&&Number.isSafeInteger(p.slot))return deskPreview_(p);
-  if(['accounts','configure','templateSave','collect'].includes(method))CacheService.getUserCache().remove(DESK_SEED_);
+  if(method==='card'&&Number.isSafeInteger(p.slot))return cachedDeskPreview_(p);
+  if(['accounts','configure','templateSave','collect'].includes(method))clearDeskSeed_();
   if(method==='configure')return configure(p);
   if(method==='templateScan')return previewTemplateFolder(String(p.path||''));
   if(method==='templateSave')return saveTemplateSettings(p);

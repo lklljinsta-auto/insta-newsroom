@@ -469,10 +469,14 @@ function Newsroom({account,entryError,refreshIdentity,retry,login}:{
   },[account?.snapshot]);
   const [readCard]=useState(createCardReader);
   const recentPicks=data?.picks||[];
+  const journal=(data as any)?.journal||account?.journal;
+  const lastPublished=recentPicks.find(p=>journal?.[p.slot+'/'+p.id]==='published');
   useEffect(()=>{
     if(!account?.email)return;
-    for(const pick of recentPicks.slice(0,2))void readCard(pick).catch(()=>{});
-  },[account?.email,recentPicks[0]?.id,recentPicks[1]?.id,readCard]);
+    const preload=recentPicks.slice(0,2);
+    if(lastPublished&&!preload.some(p=>p.id===lastPublished.id))preload.push(lastPublished);
+    for(const pick of preload)void readCard(pick).catch(()=>{});
+  },[account?.email,recentPicks[0]?.id,recentPicks[1]?.id,lastPublished?.id,readCard]);
   function go(t: Tab) {
     setTab(t);
     const url = new URL(window.location.href);

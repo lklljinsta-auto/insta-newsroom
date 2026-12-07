@@ -31,6 +31,7 @@ function evidence_(pick){
   facts=facts.replace(/&amp;/g,'&').trim();return facts.length>=55?{facts,photos:photos.filter(Boolean)}:null;
 }
 function runNewsPick(){
+  const deskStarted=Date.now();
   const slot=Math.floor(Date.now()/NP_QUARTER)*NP_QUARTER;
   if(CacheService.getUserCache().get('finished-quarter')===String(slot))return;
   const lock=LockService.getUserLock();if(!lock.tryLock(500))return;
@@ -93,5 +94,5 @@ function runNewsPick(){
       save();
       if(/등록된 무료 API 키 없음|무료 한도 소진|HTTP (?:401|402|403)/.test(job.status))props.setProperty('nativeDone',String(slot));
     }
-  }finally{lock.releaseLock();}
+  }finally{lock.releaseLock();warmDeskAfterCycle_(deskStarted);}
 }

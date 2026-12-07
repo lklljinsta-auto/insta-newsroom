@@ -3,7 +3,7 @@ const assert=require('node:assert/strict');
 const fs=require('node:fs'),vm=require('node:vm');
 function context(extra={}){
   const c=vm.createContext(extra);
-  for(const f of ['Storage','Desk','Collection','Production','Pipeline','Artwork','Publishing','CardTemplates'])vm.runInContext(fs.readFileSync(__dirname+'/../apps-script/'+f+'.gs','utf8'),c);
+  for(const f of ['Storage','Desk','Collection','Production','Pipeline','Artwork','Publishing','CardTemplates','Startup'])vm.runInContext(fs.readFileSync(__dirname+'/../apps-script/'+f+'.gs','utf8'),c);
   return c;
 }
 test('same privacy check rejects shared, trashed, foreign and misplaced resources',()=>{
@@ -244,7 +244,7 @@ test('a renamed publishing account is saved in its Drive; another ID cannot over
 
 test('workspace seed is scoped to the authenticated owner, never executable HTML',()=>{
   const c=context({Session:{getEffectiveUser:()=>({getEmail:()=>'u@example.com'})}});
-  vm.runInContext(fs.readFileSync(__dirname+'/../apps-script/Startup.gs','utf8'),c);
+  
   c.CacheService={getUserCache:()=>({get:()=>JSON.stringify({email:'other@example.com',n:1,rev:'x'}),getAll:()=>assert.fail('wrong account')})};
   assert.equal(c.deskSeed_('u@example.com'),null);
   c.deskSeed_=()=>({email:'u@example.com',headline:'</script><img src=x>'});
@@ -253,7 +253,7 @@ test('workspace seed is scoped to the authenticated owner, never executable HTML
   assert.equal(c.workspaceHtml_('bridge',true),'bridge');
 });
 test('card journal is scoped by both slot and ID and preserves confirmed publication',()=>{
-  const c=context();vm.runInContext(fs.readFileSync(__dirname+'/../apps-script/Startup.gs','utf8'),c);
+  const c=context();
   c.deskRows_=()=>[[0,'invalid'],[0,'{"slot":900000,"id":"11","status":"이미지 제작 대기"}'],[0,'{"slot":900000,"id":"22","status":"published"}'],[0,'{"slot":900000,"id":"22","status":"waiting"}']];
   assert.deepEqual({...c.deskJournal_({getSheetByName:()=>({})},100)},{'900000/11':'이미지 제작 대기','900000/22':'published'});
 });
