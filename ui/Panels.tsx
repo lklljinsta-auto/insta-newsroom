@@ -33,17 +33,31 @@ export function StoragePanel({data:d,refresh}:Owner){
   {d.legacy&&<details className="panel"><summary className="panel-head">기존 타이머 관리</summary><div className="desk-fields"><p>개인 Drive 타이머로 전환할 때 기존 수집 타이머를 먼저 중지하세요.</p><label><input type="checkbox" checked={confirmed} onChange={e=>setConfirmed(e.target.checked)}/> 기존 타이머를 중지했습니다.</label><button className="secondary" disabled={!confirmed||busy} onClick={()=>save('configure',{action:'cutover',legacyStopped:true})}>개인 Drive 타이머로 전환</button></div></details>}<Notice value={message}/></div>;
 }
 export function AiPanel({data:d,refresh}:Owner){
-  const [provider,setProvider]=useState(d.primary),[model,setModel]=useState(d.models[d.primary]||d.choices[d.primary]?.[0]),[key,setKey]=useState(''),[free,setFree]=useState(false);
+  const choices:Record<string,string[]> = d.choices || {};
+  const services=['chatgpt', ...Object.keys(choices).filter(k=>k!=='chatgpt')];
+  const [provider,setProvider]=useState<string>(d.primary||'openrouter');
+  const [model,setModel]=useState(d.models?.[provider]||choices[provider]?.[0]||'');
+  const [key,setKey]=useState(''),[free,setFree]=useState(false);
   const {busy,message,save}=useSave(refresh),prior=d.archived;
-  return <div className="desk-panels"><section className="panel"><div className="panel-head"><h2>등록한 AI 서비스</h2><Cpu size={19}/></div><div className="desk-fields">
-  {d.legacy&&prior?.provider&&<p>기존 타이머에 적용 중 · {names[prior.provider]||prior.provider} · {prior.model}</p>}
-  <table className="data-table"><thead><tr><th>서비스</th><th>등록 상태</th><th>Drive 모델 설정</th></tr></thead><tbody>{Object.keys(d.choices).map(k=><tr key={k}><td>{names[k]}</td><td>{d.registered.includes(k)?'등록됨':prior?.registered?.includes(k)?'기존 타이머에 등록됨':'미등록'}</td><td>{d.models[k]||'—'}</td></tr>)}</tbody></table></div></section>
-  <section className="panel"><div className="panel-head"><h2>원고 제작 AI</h2></div><form className="desk-fields" onSubmit={e=>{e.preventDefault();void save('configure',{action:'ai',provider,model,key,free});setKey('');}}>
-  <label>서비스<select value={provider} onChange={e=>{const k=e.target.value;setProvider(k);setModel(d.models[k]||d.choices[k][0]);setKey('');setFree(false);}}>{Object.keys(d.choices).map(k=><option key={k} value={k}>{names[k]}</option>)}</select></label>
-  <label>무료 모델<select value={model} onChange={e=>setModel(e.target.value)}>{d.choices[provider].map((m:string)=><option key={m}>{m}</option>)}</select></label>
+  const scheduled=provider==='chatgpt';
+  const timerSettings='https://newspick-desk.amazingrosemary3.chatgpt.site/settings/production-ai';
+  function choose(k:string){
+    setProvider(k);setModel(d.models?.[k]||choices[k]?.[0]||'');setKey('');setFree(false);
+  }
+  return <div className="desk-panels"><section className="panel"><div className="panel-head"><h2>AI 서비스 목록</h2><Cpu size={19}/></div><div className="desk-fields">
+  {d.legacy&&prior?.provider&&<p>기존 타이머에 적용 중 · {names[prior.provider]||prior.provider} · {prior.provider==='chatgpt'?'예약 작업':prior.model}</p>}
+  <table className="data-table"><thead><tr><th>서비스</th><th>등록 상태</th><th>모델</th></tr></thead><tbody>
+  {services.map(k=><tr key={k}><td>{names[k]||k}</td><td>{k==='chatgpt'?'API 키 불필요':d.registered.includes(k)?'등록됨':prior?.registered?.includes(k)?'기존 타이머에 등록됨':'미등록'}</td>
+  <td>{k==='chatgpt'?'내 ChatGPT 예약 작업':d.models?.[k]||(prior?.provider===k?prior.model:'—')}</td></tr>)}</tbody></table>
+  {d.legacy&&<Out url={timerSettings}>기존 타이머 AI 설정</Out>}</div></section>
+  <section className="panel"><div className="panel-head"><h2>원고 제작 AI</h2></div><form className="desk-fields" onSubmit={e=>{e.preventDefault();if(scheduled)return;void save('configure',{action:'ai',provider,model,key,free});setKey('');}}>
+  <label>서비스<select value={provider} onChange={e=>choose(e.target.value)}>{services.map(k=><option key={k} value={k}>{names[k]||k}</option>)}</select></label>
+  {scheduled?<><p>ChatGPT는 본인 계정의 예약 작업에서 원고를 작성합니다. 15분 타이머가 즉시 호출하는 모델은 등록한 무료 API입니다.</p>
+  {d.legacy?<Out url={timerSettings+'?mode=chatgpt'}>ChatGPT 예약 작업 선택</Out>:<a className="sheet-link" href="https://chatgpt.com/schedules" target="_blank" rel="noopener noreferrer">내 ChatGPT 예약 작업 열기</a>}</>:<>
+  <label>무료 모델<select value={model} onChange={e=>setModel(e.target.value)}>{(choices[provider]||[]).map((m:string)=><option key={m}>{m}</option>)}</select></label>
   <label>API 키<input type="password" autoComplete="new-password" value={key} onChange={e=>setKey(e.target.value)} placeholder="새로 등록하거나 교체할 때 입력"/></label><label><input type="checkbox" checked={free} onChange={e=>setFree(e.target.checked)}/> 유료 결제가 비활성화된 무료 계정의 키입니다.</label>
   {d.legacy&&<p>여기에 저장한 설정은 개인 Drive 타이머에서 사용합니다.</p>}
-  <button className="primary" disabled={busy}>설정 저장</button></form></section><Notice value={message}/></div>;
+  <button className="primary" disabled={busy}>설정 저장</button></>}</form></section><Notice value={message}/></div>;
 }
 export function AccountPanel({data:d,refresh}:Owner){
   const [name,setName]=useState(''),[login,setLogin]=useState('unified'),[token,setToken]=useState('');const {busy,message,save}=useSave(refresh);
