@@ -118,7 +118,7 @@ function npWrite_(sheet, row, cells, numericCols) {
 function npCollect_(installing) {
   const started = Date.now(), slot = Math.floor(started / NP_QUARTER) * NP_QUARTER;
   const stamp = npTime_(slot), sheets = npSheets_();
-  const managedId = PropertiesService.getUserProperties().getProperty('NP_TIMER_ID');
+  const managedId = P_().getProperty('NP_TIMER_ID');
   const timer = !!managedId && npTimers_().some(function (t) { return t.getUniqueId() === managedId; });
   const recorded = npSlotRow_(sheets.runs, 10, slot);
   if (recorded) {

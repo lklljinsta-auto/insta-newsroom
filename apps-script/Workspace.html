@@ -22,7 +22,7 @@ function reload(){google.script.run.withSuccessHandler(draw).withFailureHandler(
 function option(list,x){const o=document.createElement('option');o.value=o.textContent=x;list.add(o);}
 function models(){const f=by('ai').elements;f.model.replaceChildren();data.choices[f.provider.value].forEach(x=>option(f.model,x));if(data.models[f.provider.value])f.model.value=data.models[f.provider.value];}
 function draw(d){data=d;by('identity').textContent=d.email;by('status').textContent='연결된 저장 위치 · 내 드라이브 / 인스타 자동 뉴스룸';by('workspace').hidden=false;
- const nav=by('links');nav.replaceChildren();for(const [label,url] of [[d.menu[0],d.runs],[d.menu[1],d.picks],[d.menu[2],d.accounts],[d.menu[3],d.cards],['제작 지침',d.prompt],['내 드라이브 폴더',d.root]]){
+ const nav=by('links');nav.replaceChildren();for(const [label,url] of [[d.menu[0],d.runs],[d.menu[1],d.picks],[d.menu[2],d.accounts],[d.menu[3],d.cards],['프롬프트 폴더',d.promptFolder],['제작 지침',d.prompt],['내 드라이브 폴더',d.root]]){
  const a=document.createElement('a');a.textContent=label;a.href=url;a.target='_blank';a.rel='noopener';nav.append(a);}
  by('legacyNote').hidden=!d.legacy;const f=by('ai').elements;f.provider.replaceChildren();Object.keys(d.choices).forEach(x=>option(f.provider,x));f.provider.value=d.primary;models();f.key.value='';f.free.checked=false;
  by('registered').textContent='등록한 서비스 · '+(d.registered.join(', ')||'없음');by('connected').textContent=d.instagram?'연결된 계정 · @'+d.instagram:'연결된 계정 없음';

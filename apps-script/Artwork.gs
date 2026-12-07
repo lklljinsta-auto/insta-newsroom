@@ -1,6 +1,56 @@
-function inkText_(slide, text, x,y,w,h, size,bold,color){
+const FLASH_EDITION_='flash-report-2';
+function flashRect_(slide,x,y,w,h,color,opacity){
+  const shape=slide.insertShape(SlidesApp.ShapeType.RECTANGLE,x,y,w,h);
+  shape.getBorder().setTransparent();
+  shape.getFill().setSolidFill(color,opacity===undefined?1:opacity);return shape;
+}
+function flashType_(slide,text,x,y,w,h,sz,bold,color){
   const shape=slide.insertTextBox(text,x,y,w,h);
-  shape.getText().getTextStyle().setFontFamily('Noto Sans KR').setFontSize(size).setBold(bold).setForegroundColor(color);
+  shape.setContentAlignment(SlidesApp.ContentAlignment.TOP);
+  shape.getText().getTextStyle().setFontFamily('Noto Sans KR').setFontSize(sz).setBold(bold).setForegroundColor(color);
+  return shape.getText();
+}
+function flashCrop_(slide,blob,x,y,w,h){
+  return slide.insertShape(SlidesApp.ShapeType.RECTANGLE,x,y,w,h).replaceWithImage(blob,true);
+}
+function emphasis_(range,text,color){
+  const mark=text.match(/(?:\d[\d.,]*(?:년|월|일|명|건|원|%|회|시|개)?|[^\s]+(?:\s+[^\s]+)?)/);
+  if(mark&&mark[0].length<text.length)range.getRange(mark.index,mark.index+mark[0].length).getTextStyle().setForegroundColor(color);
+}
+function flashPage_(slide,card,page,photos,source,w,h){
+  const paper='#EEECE4',dark='#191D21',white='#FCFAF4',amber='#FFC14F',orange='#FF9D3F';
+  const m=w*.024,inner=w-2*m;
+  slide.getBackground().setSolidFill(paper);
+  if(page===1){
+    flashRect_(slide,0,0,w,h*.112,dark);
+    flashType_(slide,'FLASH REPORT',m+8,9,w*.70,h*.08,28,true,white);
+    flashRect_(slide,w-61,15,43,39,'#C73C3C');
+    flashType_(slide,'FR',w-60,12,47,42,21,true,dark);
+    flashRect_(slide,m,h*.121,inner,h*.857,dark);
+    flashCrop_(slide,photos[0],m,h*.121,inner,h*.62);
+    for(let i=0;i<18;i++)flashRect_(slide,m,h*(.44+i*.01675),inner,h*.01675+0.35,dark,(i+1)/18);
+    const title=card.title.trim();
+    const letters=title.replace(/\s/g,'').length;
+    const size=letters<=15?48:(letters<=24?40:34);
+    const t=flashType_(slide,title,m+16,h*.588,inner-38,h*.32,size,true,white);
+    emphasis_(t,title,amber);
+    flashType_(slide,'01 / 02   →',w-125,h*.909,115,38,16,true,orange);
+  }else{
+    flashType_(slide,'FLASH REPORT / NEWS BRIEFING',m,8,inner,33,16,true,dark);
+    flashRect_(slide,m,h*.075,inner,h*.905,dark);
+    const top=h*.075,photoH=h*.359;
+    if(photos.length>1){
+      const half=(inner-3)/2;flashCrop_(slide,photos[0],m,top,half,photoH);flashCrop_(slide,photos[1],m+half+3,top,half,photoH);
+    }else flashCrop_(slide,photos[0],m,top,inner,photoH);
+    const title=card.title.trim(),t=flashType_(slide,title,m+14,h*.455,inner-28,h*.108,title.length>23?20:23,true,white);
+    emphasis_(t,title,amber);
+    const body=card.body.trim();const article=flashType_(slide,body,m+14,h*.575,inner-30,h*.312,body.length>168?14:16,false,white);
+    const key=body.match(/\d[\d,.]*(?:년|월|일|명|건|원|%|회|시|개)/);
+    if(key)article.getRange(key.index,key.index+key[0].length).getTextStyle().setBold(true).setForegroundColor(orange);
+    flashRect_(slide,m+16,h*.902,inner-32,1,'#656768');
+    flashType_(slide,source,m+12,h*.913,inner-145,37,12,false,'#DFDFDA');
+    flashType_(slide,'02 / 02',w-113,h*.909,99,38,16,true,orange);
+  }
 }
 function sha_(bytes){return Utilities.base64Encode(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256,bytes));}
 function jpegSize_(bytes){
@@ -16,28 +66,25 @@ function jpegSize_(bytes){
   throw Error('JPEG 해상도 확인 실패');
 }
 function artwork_(folder,job,save){
-  if(!job.deck){
+  if(!job.photos?.length||job.draft.slides.length!==2)throw Error('표지·본문 두 장과 검증된 기사 사진이 필요합니다.');
+  const photos=job.photos.map(p=>DriveApp.getFileById(private_(p.id,folder.getId())).getBlob());
+  if(!job.deck||job.design!==FLASH_EDITION_){
     const pptx='application/vnd.openxmlformats-officedocument.presentationml.presentation';
-    let f=file_(folder,'카드뉴스 편집본');
-    const id=f?f.getId():Drive.Files.create({name:'카드뉴스 편집본',mimeType:MimeType.GOOGLE_SLIDES,parents:[folder.getId()]},Utilities.newBlob(Utilities.base64Decode(CARD_TEMPLATE_),pptx,'card.pptx'),{fields:'id'}).id;
+    let f=file_(folder,'FLASH REPORT 편집본');
+    const id=f?f.getId():Drive.Files.create({name:'FLASH REPORT 편집본',mimeType:MimeType.GOOGLE_SLIDES,parents:[folder.getId()]},Utilities.newBlob(Utilities.base64Decode(CARD_TEMPLATE_),pptx,'card.pptx'),{fields:'id'}).id;
     const deck=SlidesApp.openById(id),old=deck.getSlides();
     const w=deck.getPageWidth(),h=deck.getPageHeight();
     if(Math.abs(w/h-0.8)>0.01)throw Error('카드 편집본 비율 확인 필요');
-    job.draft.slides.forEach((s,i)=>{
-      const slide=deck.appendSlide(SlidesApp.PredefinedLayout.BLANK),bg=i?'#FAF7EF':'#142840',fg=i?'#172B41':'#FFFFFF';
-      slide.getBackground().setSolidFill(bg);
-      inkText_(slide,'뉴스 브리핑',32,26,w-64,34,15,true,i?'#245B71':'#ADDBEE');
-      const titleSize=s.title.length>48?22:(i?28:32);
-      inkText_(slide,s.title,32,83,w-64,155,titleSize,true,fg);
-      const size=s.body.length>210?16:(s.body.length>120?19:24);
-      inkText_(slide,s.body,32,251,w-64,h-335,size,false,fg);
-      inkText_(slide,'출처 · @'+job.pick.handle+'     '+(i+1)+' / '+job.draft.slides.length,32,h-54,w-64,32,13,false,fg);
-    });old.forEach(s=>s.remove());deck.saveAndClose();job.deck=id;save();
+    for(const [i,card] of job.draft.slides.entries()){
+      const slide=deck.appendSlide(SlidesApp.PredefinedLayout.BLANK);
+      flashPage_(slide,card,i+1,photos,'출처 · @'+job.pick.handle,w,h);
+    }
+    old.forEach(s=>s.remove());deck.saveAndClose();job.deck=id;job.design=FLASH_EDITION_;job.images=[];save();
   }
   const slides=SlidesApp.openById(private_(job.deck,folder.getId())).getSlides();job.images=job.images||[];
   if(slides.length!==job.draft.slides.length)throw Error('카드 장수 확인 필요');
   slides.forEach((s,i)=>{
-    const name='카드-'+(i+1)+'.jpg';let f=file_(folder,name);
+    const name='FLASH REPORT-'+(i+1)+'.jpg';let f=file_(folder,name);
     if(!f){
       const t=Slides.Presentations.Pages.getThumbnail(job.deck,s.getObjectId(),{'thumbnailProperties.thumbnailSize':'LARGE','thumbnailProperties.mimeType':'PNG'});
       const img=UrlFetchApp.fetch(t.contentUrl).getBlob().getAs('image/jpeg').setName(name);

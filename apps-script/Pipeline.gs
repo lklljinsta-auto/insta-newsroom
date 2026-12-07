@@ -6,7 +6,7 @@ function urlParts_(u){return /^https:\/\/([a-z0-9.-]+)(\/[^\s<>]*)?$/i.exec(u);}
 function evidence_(pick){
   const src=http_('https://api.fxtwitter.com/'+encodeURIComponent(pick.handle)+'/status/'+pick.id,{method:'get'}).tweet;
   if(!src||String(src.id)!==pick.id||String(src.author?.screen_name).toLowerCase()!==pick.handle||!src.text)return null;
-  let text=src.text;const links=[...new Set(text.match(/https:\/\/[^\s<>"']+/ig)||[])];
+  const photos=postPhotos_(src,pick);let text=src.text;const links=[...new Set(text.match(/https:\/\/[^\s<>"']+/ig)||[])];
   let facts=text.replace(/https?:\/\/\S+/g,'').trim();
   for(let u of links.slice(0,6)){
     u=u.replace(/[.,)\]]+$/,'');let parts=urlParts_(u);
@@ -18,23 +18,25 @@ function evidence_(pick){
     if(!parts||!officialHost_(parts[1].toLowerCase()))continue;
     if(/(?:^|\.)(youtube\.com|youtu\.be)$/.test(parts[1])){
       const video=http_('https://www.youtube.com/oembed?format=json&url='+encodeURIComponent(u),{method:'get'});
+      photos.push(primaryImage_(video.thumbnail_url,'video',u));
       facts+='\n영상 제목 '+String(video.title||'')+' / 채널 '+String(video.author_name||'')+'\n'+u;
     }else{
       const r=UrlFetchApp.fetch(u,{followRedirects:false,muteHttpExceptions:true});if(r.getResponseCode()!==200)continue;
       const html=r.getContentText().slice(0,250000);
-      const descriptions=[...html.matchAll(/<meta\b[^>]*(?:name|property)=["'](?:og:description|description|og:title)["'][^>]*content=["']([^"'<>]{5,1000})["']/gi)].map(m=>m[1]);
+      const meta=articleMeta_(html),descriptions=[meta['og:title'],meta['og:description']||meta.description].filter(Boolean);
+      photos.push(primaryImage_(meta['og:image:secure_url']||meta['og:image'],'article',u));
       if(descriptions.length)facts+='\n공식 자료 '+descriptions.join(' / ')+' ('+parts[1]+')';
     }
   }
-  return facts.replace(/&amp;/g,'&').length>=55?facts:null;
+  facts=facts.replace(/&amp;/g,'&').trim();return facts.length>=55?{facts,photos:photos.filter(Boolean)}:null;
 }
 function runNewsPick(){
-  const slot=Math.floor(Date.now()/NP_QUARTER)*NP_QUARTER, props=P_();
-  if(props.getProperty('nativeDone')===String(slot) && !props.getProperty('nativeTransfers'))return;
+  const slot=Math.floor(Date.now()/NP_QUARTER)*NP_QUARTER;
+  if(CacheService.getUserCache().get('finished-quarter')===String(slot))return;
   const lock=LockService.getUserLock();if(!lock.tryLock(500))return;
   try{
-    cleanTransfers_(slot);
-    if(props.getProperty('nativeDone')===String(slot))return;
+    const props=P_();cleanTransfers_(slot);
+    if(props.getProperty('nativeDone')===String(slot)){if(!props.getProperty('nativeTransfers'))CacheService.getUserCache().put('finished-quarter',String(slot),900);return;}
     const folder=root_(),c=cfg_(folder);
     npCollect_(false);
     const tables=npSheets_(),stamp=npTime_(slot),row=npSlotRow_(tables.picks,1,stamp);
@@ -56,15 +58,17 @@ function runNewsPick(){
         let draft;
         for(const candidate of candidates){
           if(Date.now()>=slot+NP_QUARTER)break;
-          const facts=evidence_(candidate);if(!facts)continue;
-          draft=aiDraft_(c,keys,facts,prompt,candidate.handle);if(!draft)continue;
+          const evidence=evidence_(candidate);if(!evidence)continue;
+          const photos=usablePhotos_(evidence.photos);if(!photos.length)continue;
+          draft=aiDraft_(c,keys,evidence.facts,prompt,candidate.handle);if(!draft)continue;
+          job.photos=savePhotos_(archive,candidate,photos);
           if(candidate.id!==pick.id){
             npWrite_(tables.picks,row,[stamp,cells[1],candidate.id,'@'+candidate.handle,candidate.views,candidate.text,candidate.url,candidate.published],[4,7]);
             if(journal)tables.runs.getRange(journal,7).setNumberFormat('@').setValue(candidate.id);
           }
           job.pick=candidate;job.draft=draft;job.status='원고 완료';save();break;
         }
-        if(!draft){job.status='근거가 충분한 후보 없음';save();props.setProperty('nativeDone',String(slot));return;}
+        if(!draft){job.status='기사 근거와 관련 사진을 갖춘 후보 없음';save();props.setProperty('nativeDone',String(slot));return;}
       }
       if(!job.artworkVerified){artwork_(archive,job,save);job.artworkVerified=true;job.status='카드 준비 완료';save();}
       if(c.auto&&c.igId&&keys.instagram&&Date.now()<slot+NP_QUARTER){

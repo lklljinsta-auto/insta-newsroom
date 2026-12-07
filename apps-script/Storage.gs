@@ -1,6 +1,22 @@
 const ROOT_NAME_='인스타 자동 뉴스룸';
 const MENU_=['수집 현황','선정 기록','수집 계정','카드뉴스','계정 설정'];
-const P_=()=>PropertiesService.getUserProperties();
+const RUNTIME_FILE_='실행 상태.json';
+let driveState_;
+function P_(){
+  if(driveState_)return driveState_;
+  const folder=sub_(root_(),'설정'), flags=readJson_(folder,RUNTIME_FILE_,{});
+  const legacy=PropertiesService.getUserProperties();
+  for(const name of ['NP_TIMER_ID','nativeCutover','nativeDone','nativeTransfers']){
+    const old=legacy.getProperty(name);
+    if(old!==null){if(!(name in flags)){flags[name]=old;writeJson_(folder,RUNTIME_FILE_,flags);}legacy.deleteProperty(name);}
+  }
+  driveState_={
+    getProperty:name=>flags[name]??null,
+    setProperty(name,v){flags[name]=String(v);writeJson_(folder,RUNTIME_FILE_,flags);},
+    deleteProperty(name){delete flags[name];writeJson_(folder,RUNTIME_FILE_,flags);}
+  };
+  return driveState_;
+}
 function unique_(items,name){
   if(!items.hasNext())return null;
   const value=items.next();
@@ -14,9 +30,12 @@ function private_(id,parent){
 }
 function root_(){
   const home=DriveApp.getRootFolder();
-  const id=P_().getProperty('nativeRoot');
+  const legacy=PropertiesService.getUserProperties(),cache=CacheService.getUserCache();
+  const old=legacy.getProperty('nativeRoot'),id=old||cache.get('newsroom-root');
   const folder=id?DriveApp.getFolderById(id):unique_(home.getFoldersByName(ROOT_NAME_),ROOT_NAME_)||home.createFolder(ROOT_NAME_);
-  private_(folder.getId(),home.getId());P_().setProperty('nativeRoot',folder.getId());return folder;
+  private_(folder.getId(),home.getId());cache.put('newsroom-root',folder.getId(),3600);
+  if(old)legacy.deleteProperty('nativeRoot');
+  return folder;
 }
 function sub_(parent,name){
   const f=unique_(parent.getFoldersByName(name),name)||parent.createFolder(name);private_(f.getId(),parent.getId());return f;
@@ -29,29 +48,60 @@ function native_(folder,names,type){
   return Drive.Files.create({name:names[0],mimeType:type,parents:[folder.getId()]},null,{fields:'id'}).id;
 }
 function book_(){const folder=root_();return SpreadsheetApp.openById(native_(folder,['인스타 자동 뉴스룸 수집 기록','인스타 뉴스룸 · 선정 기록'],MimeType.GOOGLE_SHEETS));}
-function instructions_(folder){
-  const doc=DocumentApp.openById(native_(folder,['제작 지침','인스타 뉴스룸 카드뉴스 제작 프롬프트'],MimeType.GOOGLE_DOCS));
-  if(!doc.getBody().getText().trim())doc.getBody().setText('제목과 본문, 캡션은 한국어로 쓴다. 첫 장은 요약, 둘째 장은 확인된 사실로 구성한 독립 기사다. 근거가 부족하면 기사화하지 않는다. 원문 유튜브 링크를 캡션에 넣고 출처 매체명 (@계정)으로 끝낸다.');doc.saveAndClose();return doc.getId();
+const PROMPT_NAMES_=['제작 지침','인스타 뉴스룸 카드뉴스 제작 프롬프트'];
+const REFERENCE_NAMES_=['인스타 뉴스룸 카드뉴스 제작 배경 1.png','인스타 뉴스룸 카드뉴스 제작 배경 2.png','FLASH REPORT 표지·본문 양식.png'];
+function promptFolder_(root){
+  const folder=sub_(root,'프롬프트');
+  for(const name of PROMPT_NAMES_.concat(REFERENCE_NAMES_)){
+    const old=file_(root,name);
+    if(old){
+      if(file_(folder,name))throw Error('프롬프트 폴더와 뉴스룸에 같은 이름의 파일이 있습니다. '+name);
+      old.moveTo(folder);
+    }
+  }
+  return folder;
+}
+function instructions_(root){
+  const folder=promptFolder_(root);
+  const doc=DocumentApp.openById(native_(folder,PROMPT_NAMES_,MimeType.GOOGLE_DOCS));
+  if(!doc.getBody().getText().trim())doc.getBody().setText('한국어 기사체로 FLASH REPORT 두 장을 제작한다. 표지는 원문에 관련된 사진과 큰 제목만 쓴다. 둘째 장에는 소제목과 2~3개 문단의 독립 기사를 쓴다. 검증 가능한 시점, 주체, 사실, 결과만 다룬다. 관련 사진이나 사실이 부족하면 다음 후보를 검토한다. 캡션에는 원문에 링크된 공식 유튜브 주소를 넣고 출처 매체명 (@계정)으로 끝낸다.');
+  const id=doc.getId();doc.saveAndClose();return id;
 }
 function readJson_(folder,name,defaultValue){const f=file_(folder,name);return f?JSON.parse(f.getBlob().getDataAsString('UTF-8')):defaultValue;}
 function writeJson_(folder,name,value){const f=file_(folder,name),text=JSON.stringify(value,null,2);if(f)f.setContent(text);else folder.createFile(name,text,MimeType.PLAIN_TEXT);}
 function locked_(fn){const lock=LockService.getUserLock();lock.waitLock(20000);try{return fn();}finally{lock.releaseLock();}}
 function cfg_(folder){return readJson_(sub_(folder,'설정'),'운영 설정.json',{primary:'openrouter',models:{},auto:false});}
-function cryptKey_(){
-  let raw=P_().getProperty('nativeVaultKey');
-  if(!raw){raw=(Utilities.getUuid()+Utilities.getUuid()).replace(/-/g,'');P_().setProperty('nativeVaultKey',raw);}
-  return sjcl.codec.hex.toBits(raw);
+function deploymentKey_(){
+  const service=PropertiesService.getScriptProperties();
+  let key=service.getProperty('vaultWrappingKey');
+  if(key)return key;
+  const lock=LockService.getScriptLock();lock.waitLock(15000);
+  try{
+    key=service.getProperty('vaultWrappingKey');
+    if(!key){key=(Utilities.getUuid()+Utilities.getUuid()).replace(/-/g,'');service.setProperty('vaultWrappingKey',key);}
+    return key;
+  }finally{lock.releaseLock();}
+}
+function cryptKey_(settings){
+  // A private folder ID is stable across email changes. private_ checks owner and permissions before every access.
+  const raw=Utilities.computeHmacSha256Signature('newsroom-v2/'+settings.getId(),deploymentKey_());
+  return sjcl.codec.hex.toBits(raw.map(n=>(n&255).toString(16).padStart(2,'0')).join(''));
 }
 function secrets_(settings){
   const v=readJson_(settings,'개인 연결 정보.json',null);
   if(!v)return {};
-  const bits=sjcl.mode.ccm.decrypt(new sjcl.cipher.aes(cryptKey_()),sjcl.codec.base64.toBits(v.data),sjcl.codec.hex.toBits(v.iv),[],128);
-  return JSON.parse(sjcl.codec.utf8String.fromBits(bits));
+  const old=PropertiesService.getUserProperties(),oldKey=v.version===2?null:old.getProperty('nativeVaultKey');
+  if(v.version!==2&&!oldKey)throw Error('기존 연결 정보 복호화 키를 확인하세요.');
+  const key=oldKey?sjcl.codec.hex.toBits(oldKey):cryptKey_(settings);
+  const bits=sjcl.mode.ccm.decrypt(new sjcl.cipher.aes(key),sjcl.codec.base64.toBits(v.data),sjcl.codec.hex.toBits(v.iv),[],128);
+  const result=JSON.parse(sjcl.codec.utf8String.fromBits(bits));
+  if(oldKey){saveSecrets_(settings,result);secrets_(settings);old.deleteProperty('nativeVaultKey');}
+  return result;
 }
 function saveSecrets_(settings,secrets){
   const iv=Utilities.getUuid().replace(/-/g,'').slice(0,24);
-  const data=sjcl.mode.ccm.encrypt(new sjcl.cipher.aes(cryptKey_()),sjcl.codec.utf8String.toBits(JSON.stringify(secrets)),sjcl.codec.hex.toBits(iv),[],128);
-  writeJson_(settings,'개인 연결 정보.json',{iv,data:sjcl.codec.base64.fromBits(data)});
+  const data=sjcl.mode.ccm.encrypt(new sjcl.cipher.aes(cryptKey_(settings)),sjcl.codec.utf8String.toBits(JSON.stringify(secrets)),sjcl.codec.hex.toBits(iv),[],128);
+  writeJson_(settings,'개인 연결 정보.json',{version:2,iv,data:sjcl.codec.base64.fromBits(data)});
 }
 function legacy_(folder){return folder.getFilesByName('인스타 뉴스룸 · 개인 예약 작업 연결').hasNext();}
 function setup_(){
@@ -66,6 +116,6 @@ function openWorkspace(){
     setup_();const f=root_(),b=book_(),c=cfg_(f),p=secrets_(sub_(f,'설정'));
     const tabs=npSheets_();
     const tab=s=>b.getUrl()+'#gid='+s.getSheetId();
-    return {legacy:legacy_(f)&&!P_().getProperty('nativeCutover'),choices:AI_,menu:MENU_,root:f.getUrl(),email:Session.getEffectiveUser().getEmail(),runs:tab(tabs.runs),picks:tab(tabs.picks),accounts:tab(tabs.accounts),cards:sub_(f,'카드뉴스').getUrl(),prompt:DocumentApp.openById(instructions_(f)).getUrl(),primary:c.primary,models:c.models||{},registered:Object.keys(p).filter(x=>['openrouter','gemini','groq'].includes(x)),instagram:c.username||'',auto:!!c.auto};
+    return {legacy:legacy_(f)&&!P_().getProperty('nativeCutover'),choices:AI_,menu:MENU_,root:f.getUrl(),email:Session.getEffectiveUser().getEmail(),runs:tab(tabs.runs),picks:tab(tabs.picks),accounts:tab(tabs.accounts),cards:sub_(f,'카드뉴스').getUrl(),promptFolder:promptFolder_(f).getUrl(),prompt:DocumentApp.openById(instructions_(f)).getUrl(),primary:c.primary,models:c.models||{},registered:Object.keys(p).filter(x=>['openrouter','gemini','groq'].includes(x)),instagram:c.username||'',auto:!!c.auto};
   });
 }

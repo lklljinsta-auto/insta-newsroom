@@ -32,3 +32,31 @@ test('runtime has no GitHub or old newsroom network destinations',()=>{
     assert.doesNotMatch(s,/https?:\/\/[^\s'"]*(?:github\.com|github\.io|githubusercontent\.com|chatgpt\.site)/i);
   }
 });
+test('FLASH REPORT cover has no body and detail page uses the body and photographs',()=>{
+  const c=context({SlidesApp:{ShapeType:{RECTANGLE:1},ContentAlignment:{TOP:1}}});
+  const text=[],photos=[];
+  const style=new Proxy({},{get:(_,name)=>name==='then'?undefined:()=>style});
+  const page={getBackground:()=>style,insertShape:()=>({getFill:()=>style,getBorder:()=>style,replaceWithImage:(photo,crop)=>photos.push([photo,crop])}),
+    insertTextBox:(s)=>{text.push(s);return style;}};
+  const story={title:'오늘 밤 공개하는 새 앨범',body:'상세 본문은 둘째 장에 들어간다.'};
+  c.flashPage_(page,story,1,['first','second'],'출처 · @test',576,720);
+  assert.ok(text.includes(story.title));assert.ok(!text.includes(story.body));assert.deepEqual(photos,[['first',true]]);
+  text.length=0;photos.length=0;c.flashPage_(page,story,2,['first','second'],'출처 · @test',576,720);
+  assert.ok(text.includes(story.body));assert.ok(text.includes('02 / 02'));assert.deepEqual(photos,[['first',true],['second',true]]);
+});
+test('only origin-linked photographic evidence is accepted',()=>{
+  const c=context();vm.runInContext(fs.readFileSync(__dirname+'/../apps-script/ArticlePhotos.gs','utf8'),c);
+  assert.equal(c.primaryImage_('https://third.invalid/f.jpg','article','https://www.reuters.com/topic'),null);
+  assert.equal(c.primaryImage_('https://www.reuters.com/logo.png','article','https://www.reuters.com/topic'),null);
+  assert.equal(c.primaryImage_('https://pbs.twimg.com.example.com/media/a.jpg','post','x'),null);
+  assert.equal(c.primaryImage_('https://pbs.twimg.com/media/test.jpg','post','x').kind,'post');
+});
+test('prompt setup preserves the document identity when its parent moves',()=>{
+  const c=context(); const moved=[];const folder={};c.sub_=()=>folder;c.file_=(f,name)=>f!==folder&&name==='제작 지침'?{moveTo:(dest)=>moved.push(dest)}:null;
+  assert.equal(c.promptFolder_({}),folder);assert.deepEqual(moved,[folder]);
+});
+test('common runtime remains independent of GitHub for 150 distinct Drive owners',()=>{
+  const calls=[],c=context({Drive:{Files:{create:({parents})=>{calls.push(parents[0]);return {id:'file-'+parents[0]};}}}});
+  for(let i=1;i<=150;i++)assert.equal(c.native_({getFilesByName:()=>({hasNext:()=>false}), getId:()=>String(i)},['자료'],'sheet'),'file-'+i);
+  assert.equal(new Set(calls).size,150);
+});
