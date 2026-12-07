@@ -17,18 +17,18 @@ function Out({url,children}:{url:string;children:any}){return <a href={url} targ
 function Notice({value}:{value:string}){return value?<p className="notice" role="status">{value}</p>:null}
 export function StoragePanel({data:d,refresh}:Owner){
   const s=d.templateSettings||{},initial=s.folder?'https://drive.google.com/drive/folders/'+s.folder:'';
-  const [path,setPath]=useState(initial),[scanned,setScanned]=useState(initial),[info,setInfo]=useState(d.templates||{}),[cover,setCover]=useState(s.cover||''),[body,setBody]=useState(s.body||''),[format,setFormat]=useState(s.format||'auto');
+  const [path,setPath]=useState(initial),[scanned,setScanned]=useState(initial),[info,setInfo]=useState(d.templates||{}),[cover,setCover]=useState(s.cover||'');
   const [checking,setChecking]=useState(false),[error,setError]=useState(''),[confirmed,setConfirmed]=useState(false);
   const {busy,message,save}=useSave(refresh);
-  async function scan(){setChecking(true);setError('');try{const result=await rpc('templateScan',{path});setInfo(result);setScanned(path);setCover('');setBody('');}catch(e:any){setError(e.message);}finally{setChecking(false);}}
-  const opts=(v:string,set:(x:string)=>void)=><select value={v} onChange={e=>set(e.target.value)}><option value="">자동 선택</option><option value="default">기본 FLASH REPORT</option>{(info.files||[]).map((f:any)=><option key={f.id} value={f.id}>{f.name}</option>)}</select>;
+  async function scan(){setChecking(true);setError('');try{const result=await rpc('templateScan',{path});setInfo(result);setScanned(path);setCover('');}catch(e:any){setError(e.message);}finally{setChecking(false);}}
+  const opts=(v:string,set:(x:string)=>void)=><select value={v} onChange={e=>set(e.target.value)}><option value="">자동 선택</option><option value="default">기본 포토 매거진</option>{(info.files||[]).map((f:any)=><option key={f.id} value={f.id}>{f.name}</option>)}</select>;
   return <div className="desk-panels"><section className="panel"><div className="panel-head"><h2>내 드라이브 / 인스타 자동 뉴스룸</h2><Folder size={20}/></div><div className="desk-fields"><Out url={d.root}>내 뉴스룸 폴더 열기</Out>
   <table className="data-table"><thead><tr><th>자료</th><th>Drive 저장 위치</th></tr></thead><tbody>{[['X 수집 현황',d.runs,'수집 시트 · 수집 회차'],['X 선정 기록',d.picks,'수집 시트 · 선정 기록'],['X 수집 계정',d.accounts,'수집 시트 · 수집 계정'],['카드 원고·JPEG·게시 기록',d.cards,'카드뉴스'],['제작 프롬프트·이미지',d.promptFolder,'프롬프트'],['AI·인스타 계정 설정',d.settingsFolder,'설정']].map(([k,u,t])=><tr key={k}><td>{k}</td><td><Out url={u}>{t}</Out></td></tr>)}</tbody></table><Out url={d.prompt}>제작 지침 편집</Out></div></section>
-  <section className="panel"><div className="panel-head"><h2>카드뉴스 템플릿</h2></div><form className="desk-fields" onSubmit={e=>{e.preventDefault();void save('templateSave',{folder:path,cover:path===scanned?cover:'',body:path===scanned?body:'',format});}}>
+  <section className="panel"><div className="panel-head"><h2>카드뉴스 템플릿</h2></div><form className="desk-fields" onSubmit={e=>{e.preventDefault();void save('templateSave',{folder:path,cover:path===scanned?cover:'',body:'default',format:'reference'});}}>
   <label>내 드라이브 템플릿 폴더<input value={path} onChange={e=>setPath(e.target.value)} placeholder="폴더 주소 또는 내 드라이브/폴더/하위 폴더"/></label><div><button type="button" className="secondary" disabled={checking||busy} onClick={scan}>폴더 불러오기</button> {info.url&&<Out url={info.url}>폴더 열기</Out>}</div>
-  <p>{error||info.error||d.templateError||((info.files||[]).length?'찾은 이미지 '+info.files.length+'개':'이미지가 없어 기본 FLASH REPORT를 사용합니다.')}</p>
-  <label>표지 양식{opts(cover,setCover)}</label><label>본문 양식{opts(body,setBody)}</label>
-  <label>이미지 적용 방식<select value={format} onChange={e=>setFormat(e.target.value)}><option value="auto">자동</option><option value="background">배경으로 사용</option><option value="reference">배치·색상 예시로 사용</option></select></label>
+  <p>{error||info.error||d.templateError||((info.files||[]).length?'찾은 이미지 '+info.files.length+'개':'이미지가 없어 기본 포토 매거진를 사용합니다.')}</p>
+  <label>표지 명암에 참고할 이미지{opts(cover,setCover)}</label>
+
   <button className="primary" disabled={busy||checking}>템플릿 설정 저장</button></form></section>
   {d.legacy&&<details className="panel"><summary className="panel-head">기존 타이머 관리</summary><div className="desk-fields"><p>개인 Drive 타이머로 전환할 때 기존 수집 타이머를 먼저 중지하세요.</p><label><input type="checkbox" checked={confirmed} onChange={e=>setConfirmed(e.target.checked)}/> 기존 타이머를 중지했습니다.</label><button className="secondary" disabled={!confirmed||busy} onClick={()=>save('configure',{action:'cutover',legacyStopped:true})}>개인 Drive 타이머로 전환</button></div></details>}<Notice value={message}/></div>;
 }
