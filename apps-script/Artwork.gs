@@ -101,12 +101,12 @@ function artwork_(folder,job,save,info,edition){
     const deck=SlidesApp.openById(id),old=deck.getSlides();
     const w=deck.getPageWidth(),h=deck.getPageHeight();
     if(Math.abs(w/h-0.8)>0.01)throw Error('카드 편집본 비율 확인 필요');
-    let illustration;
-    if(!photos.length){
-      const scene=storyScene_(job.pick,job.draft.slides);
-      illustration={blob:bitmapPng_(editorialSceneBitmap_(scene)),text:scene.primitives.filter(p=>p[0]==='text')};
-    }
     for(const [i,card] of job.draft.slides.entries()){
+      let illustration;
+      if(!photos.length){
+        const scene=storyScene_(job.pick,[card,job.draft.slides[1-i]]);
+        illustration={blob:bitmapPng_(editorialSceneBitmap_(scene)),text:scene.primitives.filter(p=>p[0]==='text')};
+      }
       const slide=deck.appendSlide(SlidesApp.PredefinedLayout.BLANK);
       flashPage_(slide,card,i+1,photos,'출처 · @'+job.pick.handle,w,h,layers[i],illustration);
     }

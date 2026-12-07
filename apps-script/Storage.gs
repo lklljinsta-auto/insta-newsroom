@@ -67,7 +67,7 @@ function instructions_(root){
   const doc=DocumentApp.openById(native_(folder,PROMPT_NAMES_,MimeType.GOOGLE_DOCS));
   const body=doc.getBody();
   if(!body.getText().trim())body.setText('한국어 기사체로 FLASH REPORT 두 장을 제작한다. 표지는 원문에 관련된 사진과 큰 제목만 쓴다. 둘째 장에는 소제목과 2~3개 문단의 독립 기사를 쓴다. 검증 가능한 시점, 주체, 사실, 결과만 다룬다. 캡션에는 원문에 링크된 공식 유튜브 주소를 넣고 출처 매체명 (@계정)으로 끝낸다.');
-  body.replaceText('관련 사진이나 사실이 부족하면 다음 후보를 검토한다[.]','확인된 사실만으로 독립 기사를 쓸 수 없으면 다음 후보를 검토한다.');
+  if(body.getText().includes('관련 사진이나 사실이 부족하면 다음 후보를 검토한다.'))body.replaceText('관련 사진이나 사실이 부족하면 다음 후보를 검토한다[.]','확인된 사실만으로 독립 기사를 쓸 수 없으면 다음 후보를 검토한다.');
   if(!body.getText().includes(IMAGE_GUIDE_))body.appendParagraph(IMAGE_GUIDE_);
   const id=doc.getId();doc.saveAndClose();return id;
 }

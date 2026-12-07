@@ -18,6 +18,8 @@ const newsroomSceneTopics = [
   ["nature", /환경|생태|서식지|산림|농업|야생|해양|양식장|농산물|바다|forest|wildlife|marine|environment|agricultur|habitat|ocean/gi],
 ];
 
+const NEWSROOM_VISUAL_TOPICS_ = [...newsroomSceneTopics.map(([kind])=>kind), "report"];
+
 const newsroomScenePalettes = [
   ["#182d36","#2e5860","#6aa396","#ededde","#e4925b"],
   ["#18243d","#384d76","#92acc6","#ece8d8","#ed936b"],
@@ -26,7 +28,7 @@ const newsroomScenePalettes = [
 ];
 const newsroomSceneStopWords = /^(오늘|공식|기자|뉴스|이번|통해|위한|오는|대한|보도|the|a|and|from|with|more|after|will)$/i;
 
-/** @param {{id?:string,text?:string}} story @param {{title:string,body:string}[]} slides */
+/** @param {{id?:string,text?:string}} story @param {{title:string,body:string,visualTopic?:string}[]} slides */
 function storyScene_(story, slides) {
   const clean = value => String(value || "").replace(/https?:\/\/\S+/gi, "").replace(/[@#][\p{L}\p{N}_]+/gu, "").trim();
   const title = clean(slides[0]?.title) || clean(story.text);
@@ -34,7 +36,10 @@ function storyScene_(story, slides) {
   const topicRank = newsroomSceneTopics.map(([kind,words]) => ({
     kind, score: (title.match(words) || []).length * 4 + (detail.match(words) || []).length
   })).sort((a,b)=>b.score-a.score);
-  const kind = topicRank[0].score ? topicRank[0].kind : "report";
+  // A writing model may choose a visual subject, but can never supply renderable input or code.
+  const requested = slides[0]?.visualTopic;
+  const kind = NEWSROOM_VISUAL_TOPICS_.includes(requested)
+    ? requested : topicRank[0].score ? topicRank[0].kind : "report";
   let seed = 2166136261;
   for (const ch of (title+"|"+clean(story.text)+"|"+(story.id||"")).slice(0,2700))
     seed = Math.imul(seed ^ ch.charCodeAt(0),16777619) >>> 0;

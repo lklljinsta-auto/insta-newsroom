@@ -220,3 +220,11 @@ test('unrelated verified articles draw visibly distinct full-size illustrations'
   };
   assert.notEqual(render('1','반도체 칩셋 개발'),render('2','대법원 판결 선고'));
 });
+
+test('each page can select a verified editorial subject and invalid subject values fall back',()=>{
+  const c=context();vm.runInContext(fs.readFileSync(__dirname+'/../apps-script/StoryScene.gs','utf8'),c);
+  const item={id:'0',text:'교육과 태양광 산업'},cover={title:'학교 소식',body:'',visualTopic:'education'},body={title:'재생에너지',body:'태양광',visualTopic:'energy'};
+  assert.equal(c.storyScene_(item,[cover,body]).kind,'education');
+  assert.equal(c.storyScene_(item,[body,cover]).kind,'energy');
+  assert.equal(c.storyScene_(item,[{...body,visualTopic:'arbitrary-url-input'}]).kind,'energy');
+});
