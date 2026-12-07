@@ -257,3 +257,16 @@ test('card journal is scoped by both slot and ID and preserves confirmed publica
   c.deskRows_=()=>[[0,'invalid'],[0,'{"slot":900000,"id":"11","status":"이미지 제작 대기"}'],[0,'{"slot":900000,"id":"22","status":"published"}'],[0,'{"slot":900000,"id":"22","status":"waiting"}']];
   assert.deepEqual({...c.deskJournal_({getSheetByName:()=>({})},100)},{'900000/11':'이미지 제작 대기','900000/22':'published'});
 });
+
+test('custom AI registration binds its key to its endpoint and removes only the requested entry',()=>{
+  const c=context();vm.runInContext(fs.readFileSync(__dirname+'/../apps-script/CustomAi.gs','utf8'),c);
+  const cfg={primary:'groq',models:{groq:'model'}},keys={groq:'test-original',instagram:'test-instagram'};
+  const input={action:'aiAdd',label:'새 서비스',model:'news/test',endpoint:'https://ai.vendor.dev/v1',key:'fixture-other',free:true,activate:true};
+  c.Utilities={getUuid:()=>'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee'};c.verifyCustomHost_=()=>{};
+  c.http_=(url,opts)=>{assert.equal(url,input.endpoint+'/models');assert.equal(opts.headers.Authorization,'Bearer '+input.key);return {data:[{id:input.model}]};};
+  c.customSetup_(input,cfg,keys);const custom=cfg.primary;
+  assert.equal(cfg.customAi[custom].label,input.label);assert.equal(keys[custom],input.key);
+  assert.throws(()=>c.customSetup_({...input,free:false},cfg,keys),/무료|결제/);
+  assert.throws(()=>c.customSetup_({action:'aiDelete',provider:'instagram'},cfg,keys),/등록/);
+  c.customSetup_({action:'aiDelete',provider:custom},cfg,keys);assert.equal(cfg.primary,'groq');assert.deepEqual(keys,{groq:'test-original',instagram:'test-instagram'});
+});

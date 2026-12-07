@@ -54,7 +54,7 @@ function runNewsPick(){
       syncInstagramUsername_(settings,c,keys.instagram);
       if(!job.sent&&!job.mediaId&&(!job.draft||job.draft.slides?.length!==2)){
         const prompt=DocumentApp.openById(instructions_(folder)).getBody().getText().trim();if(!prompt)throw Error('제작 지침을 기다리는 중입니다.');
-        if(![c.primary,'openrouter','gemini','groq'].some(k=>keys[k]))throw Error('등록된 무료 API 키 없음');
+        if(![...Object.keys(AI_),...Object.keys(c.customAi||{})].some(k=>keys[k]))throw Error('등록된 무료 API 키 없음');
         const ranked=JSON.parse(CacheService.getUserCache().get('rank:'+slot)||'[]');
         const candidates=job.draft?[job.pick]:[pick,...ranked.filter(p=>p.id!==pick.id && !npSlotRow_(tables.picks,3,p.id))];
         let draft;

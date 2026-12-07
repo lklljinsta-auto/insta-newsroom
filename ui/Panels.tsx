@@ -2,6 +2,7 @@ import {useEffect,useState} from 'react';
 import {Folder,Images,Link2,Cpu} from 'lucide-react';
 import InstagramConnectionGuide from './instagram-connection-guide';
 import {rpc} from './drive';
+import ApiRegistration from './ApiRegistration';
 type Owner={data:any;refresh:()=>Promise<void>};
 const names:Record<string,string>={openrouter:'OpenRouter',gemini:'Google Gemini',groq:'Groq',chatgpt:'ChatGPT'};
 function useSave(refresh:Owner['refresh']){
@@ -34,7 +35,12 @@ export function StoragePanel({data:d,refresh}:Owner){
 }
 export function AiPanel({data:d,refresh}:Owner){
   const choices:Record<string,string[]> = d.choices || {};
-  const services=['chatgpt', ...Object.keys(choices).filter(k=>k!=='chatgpt')];
+  const services=[...new Set(['chatgpt',...Object.keys(choices),...(d.archived?.registered||[])])] as string[];
+  const [confirm,setConfirm]=useState(''); const [working,setWorking]=useState(false),[result,setResult]=useState('');
+  const legacyEntry=(k:string)=>d.archived?.services?.find((s:any)=>s?.provider===k);
+  const label=(k:string)=>d.customAi?.[k]?.label||legacyEntry(k)?.label||names[k]||k;
+  async function remove(k:string){setWorking(true);setResult('');try{await rpc('configure',{action:'aiDelete',provider:k});await refresh();setConfirm('');setResult(label(k)+' API를 삭제했습니다.');if(provider===k)choose('chatgpt');}catch(e:any){setResult(e.message);}finally{setWorking(false);}}
+  async function add(input:any){const {apiKey,...entry}=input;await rpc('configure',{action:'aiAdd',...entry,key:apiKey});await refresh();}
   const [provider,setProvider]=useState<string>(d.primary||'openrouter');
   const [model,setModel]=useState(d.models?.[provider]||choices[provider]?.[0]||'');
   const [key,setKey]=useState(''),[free,setFree]=useState(false);
@@ -45,17 +51,19 @@ export function AiPanel({data:d,refresh}:Owner){
     setProvider(k);setModel(d.models?.[k]||choices[k]?.[0]||'');setKey('');setFree(false);
   }
   return <div className="desk-panels"><section className="panel"><div className="panel-head"><h2>AI 서비스 목록</h2><Cpu size={19}/></div><div className="desk-fields">
-  {d.legacy&&prior?.provider&&<p>기존 타이머에 적용 중 · {names[prior.provider]||prior.provider} · {prior.provider==='chatgpt'?'예약 작업':prior.model}</p>}
-  <table className="data-table"><thead><tr><th>서비스</th><th>등록 상태</th><th>모델</th></tr></thead><tbody>
-  {services.map(k=><tr key={k}><td>{names[k]||k}</td><td>{k==='chatgpt'?'API 키 불필요':d.registered.includes(k)?'등록됨':prior?.registered?.includes(k)?'기존 타이머에 등록됨':'미등록'}</td>
-  <td>{k==='chatgpt'?'내 ChatGPT 예약 작업':d.models?.[k]||(prior?.provider===k?prior.model:'—')}</td></tr>)}</tbody></table>
-  {d.legacy&&<Out url={timerSettings}>기존 타이머 AI 설정</Out>}</div></section>
-  <section className="panel"><div className="panel-head"><h2>원고 제작 AI</h2></div><form className="desk-fields" onSubmit={e=>{e.preventDefault();if(scheduled)return;void save('configure',{action:'ai',provider,model,key,free});setKey('');}}>
-  <label>서비스<select value={provider} onChange={e=>choose(e.target.value)}>{services.map(k=><option key={k} value={k}>{names[k]||k}</option>)}</select></label>
+  {d.legacy&&prior?.provider&&<p>기존 타이머에 적용 중 · {label(prior.provider)} · {prior.provider==='chatgpt'?'예약 작업':prior.model}</p>}
+  <table className="data-table"><thead><tr><th>서비스</th><th>등록 상태</th><th>모델</th><th>관리</th></tr></thead><tbody>
+  {services.map(k=><tr key={k}><td>{label(k)}</td><td>{k==='chatgpt'?'API 키 불필요':d.registered.includes(k)?'등록됨':prior?.registered?.includes(k)?'기존 타이머에 등록됨':'미등록'}</td>
+  <td>{k==='chatgpt'?'내 ChatGPT 예약 작업':d.models?.[k]||legacyEntry(k)?.model||(prior?.provider===k?prior.model:'—')}</td><td>{d.registered.includes(k)&&<button type="button" className="secondary" onClick={()=>{setConfirm(k);setResult('');}}>API 삭제</button>}
+  {d.legacy&&prior?.registered?.includes(k)&&<Out url={timerSettings+'?remove='+encodeURIComponent(k)}>기존 타이머 API 삭제</Out>}</td></tr>)}</tbody></table>
+  {confirm&&<div role="group" aria-label="삭제 확인"><p>{label(confirm)} API를 이 뉴스룸에서 삭제할까요?</p><button type="button" className="secondary" disabled={working} onClick={()=>remove(confirm)}>삭제 확인</button> <button type="button" disabled={working} onClick={()=>setConfirm('')}>취소</button></div>}
+  <Notice value={result}/>{d.legacy&&<><Out url={timerSettings+'?add=1'}>기존 타이머에 다른 AI 추가</Out><Out url={timerSettings}>기존 타이머 AI 설정</Out></>}</div></section>
+  {!d.legacy&&<ApiRegistration save={add}/>}<section className="panel"><div className="panel-head"><h2>원고 제작 AI</h2></div><form className="desk-fields" onSubmit={e=>{e.preventDefault();if(scheduled)return;void save('configure',{action:'ai',provider,model,key,free});setKey('');}}>
+  <label>서비스<select value={provider} onChange={e=>choose(e.target.value)}>{services.filter(k=>k==='chatgpt'||!!choices[k]).map(k=><option key={k} value={k}>{label(k)}</option>)}</select></label>
   {scheduled?<><p>ChatGPT는 본인 계정의 예약 작업에서 원고를 작성합니다. 15분 타이머가 즉시 호출하는 모델은 등록한 무료 API입니다.</p>
   {d.legacy?<Out url={timerSettings+'?mode=chatgpt'}>ChatGPT 예약 작업 선택</Out>:<a className="sheet-link" href="https://chatgpt.com/schedules" target="_blank" rel="noopener noreferrer">내 ChatGPT 예약 작업 열기</a>}</>:<>
   <label>무료 모델<select value={model} onChange={e=>setModel(e.target.value)}>{(choices[provider]||[]).map((m:string)=><option key={m}>{m}</option>)}</select></label>
-  <label>API 키<input type="password" autoComplete="new-password" value={key} onChange={e=>setKey(e.target.value)} placeholder="새로 등록하거나 교체할 때 입력"/></label><label><input type="checkbox" checked={free} onChange={e=>setFree(e.target.checked)}/> 유료 결제가 비활성화된 무료 계정의 키입니다.</label>
+  {!d.customAi?.[provider]&&<><label>API 키<input type="password" autoComplete="new-password" value={key} onChange={e=>setKey(e.target.value)} placeholder="새로 등록하거나 교체할 때 입력"/></label><label><input type="checkbox" checked={free} onChange={e=>setFree(e.target.checked)}/> 유료 결제가 비활성화된 무료 계정의 키입니다.</label></>}
   {d.legacy&&<p>여기에 저장한 설정은 개인 Drive 타이머에서 사용합니다.</p>}
   <button className="primary" disabled={busy}>설정 저장</button></>}</form></section><Notice value={message}/></div>;
 }

@@ -80,7 +80,7 @@ function existingDesk_(email){
   const sf=DriveApp.getFolderById(settings.id),c=readJson_(sf,'운영 설정.json',{primary:'openrouter',models:{},auto:false});
   const archive=legacy?readJson_(sf,'뉴스룸 설정.json',null):null;
   const archived=archive?{instagram:archive.instagram?.username||'',auto:!!archive.instagram?.autoPublish,
-    provider:archive.ai?.provider||'',model:archive.ai?.model||'',registered:(archive.ai?.registered||[]).map(a=>typeof a==='string'?a:a.provider).filter(Boolean)}:null;
+    services:archive.ai?.registered||[],provider:archive.ai?.provider||'',model:archive.ai?.model||'',registered:(archive.ai?.registered||[]).map(a=>typeof a==='string'?a:a.provider).filter(Boolean)}:null;
   let templates=null,templateError='';
   try{
     const ts=c.templates||{};
@@ -90,8 +90,8 @@ function existingDesk_(email){
   }catch(e){templateError=String(e.message||'템플릿 폴더를 확인하세요.');}
   const tabUrls=tabs.map(t=>book.getUrl()+'#gid='+t.getSheetId());
   return {email,root:root.getUrl(),settingsFolder:settings.webViewLink,cards:cards.webViewLink,promptFolder:prompts.webViewLink,prompt:prompt.webViewLink,
-    runs:tabUrls[0],picks:tabUrls[1],accounts:tabUrls[2],legacy,archived,primary:c.primary,models:c.models||{},registered:Object.keys(secrets_(sf)).filter(k=>['openrouter','gemini','groq'].includes(k)),
-    choices:AI_,menu:MENU_,instagram:c.username||'',auto:!!c.auto,templates,templateSettings:c.templates||{},templateError,
+    runs:tabUrls[0],picks:tabUrls[1],accounts:tabUrls[2],legacy,archived,primary:c.primary,models:c.models||{},registered:Object.keys(secrets_(sf)).filter(k=>Object.prototype.hasOwnProperty.call(AI_,k)||(customId_(k)&&!!c.customAi?.[k])),
+    customAi:c.customAi||{},choices:{...AI_,...Object.fromEntries(Object.entries(c.customAi||{}).map(([k,v])=>[k,[v.model]]))},menu:MENU_,instagram:c.username||'',auto:!!c.auto,templates,templateSettings:c.templates||{},templateError,
     snapshot:deskSnapshot_(book,root,legacy),journal:deskJournal_(book,900)};
 }
 function loadDeskStartup_(email,force){
