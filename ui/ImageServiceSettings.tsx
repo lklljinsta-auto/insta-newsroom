@@ -19,8 +19,8 @@ const services:Record<string,Service>={
   ovh:{name:"OVHcloud SDXL",scope:"이미지",cost:"무료",kind:"keyless",detail:"웹에서 공개 무료 모델을 자동으로 사용합니다. 혼잡하거나 한도에 도달하면 다른 이미지 서비스를 시도합니다."},
   "cloudflare-image":{name:"Cloudflare Workers AI",scope:"이미지",cost:"무료 등급",kind:"image",keyUrl:"https://dash.cloudflare.com/profile/api-tokens",detail:"계정 구독이 없는 Workers Free 계정에서 FLUX 모델을 사용합니다. 토큰에는 계정 Billing Read와 Workers AI 실행 권한이 필요합니다."},
   "horde-image":{name:"AI Horde",scope:"이미지",cost:"무료",kind:"image",keyUrl:"https://aihorde.net/register",detail:"비공개 생성에는 등록 계정의 키가 필요합니다. 신뢰된 커뮤니티 작업자에게 해당 장의 설명을 보내며 결과 공유는 꺼집니다."},
-  "openai-image":{name:"OpenAI",scope:"이미지 · 원고 선택",cost:"사용량 과금",kind:"image",keyUrl:"https://platform.openai.com/api-keys",detail:"무료 이미지 경로가 소진되면 API 잔액을 사용합니다. 원고에도 같은 키를 쓸 수 있습니다. ChatGPT 구독과 API 사용료는 별도로 정산됩니다."},
-  chatgpt:{name:"ChatGPT 예약 작업",scope:"원고",cost:"ChatGPT 플랜",kind:"scheduled",detail:"내 ChatGPT에 등록한 예약 작업을 사용합니다."}
+  "openai-image":{name:"OpenAI API",scope:"이미지 · 원고 선택",cost:"사용량 과금",kind:"image",keyUrl:"https://platform.openai.com/api-keys",detail:"무료 이미지 경로가 소진되면 API 잔액을 사용합니다. 원고에도 같은 키를 쓸 수 있습니다. ChatGPT 구독과 API 사용료는 별도로 정산됩니다."},
+  chatgpt:{name:"ChatGPT 예약 작업",scope:"원고",cost:"ChatGPT 플랜",kind:"scheduled",detail:"OpenAI API 키는 필요 없습니다. 내 ChatGPT에 등록한 예약 작업이 원고를 작성합니다. 웹에서 GPT로 자동 제작하려면 OpenAI 서비스를 연결하세요."}
 };
 function info(id:string,data:Connections):Service {
   const custom=data.custom[id];
