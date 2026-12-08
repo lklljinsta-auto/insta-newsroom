@@ -1,5 +1,6 @@
 import {useEffect,useRef,useState} from 'react';
 import {openComposer,rememberComposer,rpc} from './drive';
+import ImageServiceSettings,{imageLabels} from './ImageServiceSettings';
 import ApiRegistration from './ApiRegistration';
 
 const names:Record<string,string>={chatgpt:'ChatGPT',openrouter:'OpenRouter',gemini:'Google Gemini',groq:'Groq'};
@@ -16,7 +17,8 @@ export default function ComposerPanel({owner}:{owner:string}){
   },[reload]);
   const current=data&&(!owner||owner===data.email)?data:null;
   const provider=picked??current?.primary??'';
-  const registered=current?.registered||[],custom=current?.custom||{};
+  const allRegistered=current?.registered||[];
+  const registered=allRegistered.filter(k=>!Object.hasOwn(imageLabels,k)),custom=current?.custom||{};
   const label=(k:string)=>custom[k]?.label||names[k]||k;
   const models=[...new Set([current?.models[provider],...(current?.choices[provider]||[]),custom[provider]?.model].filter(Boolean))] as string[];
   const selected=model||models[0]||'';
@@ -29,12 +31,13 @@ export default function ComposerPanel({owner}:{owner:string}){
       const updated=await rpc('configure',{action:'composer',change:{...payload,revision:current.revision}});
       if(seq!==generation.current||updated.email!==current.email)return;
       rememberComposer(updated);setData(updated);if(follow){setPicked(null);setModel('');setKey('');setFree(false);}
-      setRemove('');setNote(payload.action==='delete'?'선택한 서비스의 API 키를 삭제했습니다.':payload.action==='add'?'AI 서비스를 등록했습니다.':'원고 제작 AI를 저장했습니다.');
+      setRemove('');if(String(payload.action).startsWith('image'))return;setNote(payload.action==='delete'?'선택한 서비스의 API 키를 삭제했습니다.':payload.action==='add'?'AI 서비스를 등록했습니다.':'원고 제작 AI를 저장했습니다.');
     }catch(e){if(seq===generation.current)setError(e instanceof Error?e.message:'저장하지 못했습니다.');throw e;}
     finally{if(seq===generation.current)setBusy(false);}
   }
   const options=[...new Set([...Object.keys(names),...registered])];
   return <div className="desk-panels">
+    {current?.linked&&<ImageServiceSettings registered={allRegistered} busy={busy} save={data=>write(data,false)}/>}
     <section className="panel"><div className="panel-head"><h2>원고 제작 AI</h2>
       <button className="secondary" type="button" disabled={busy} onClick={()=>choose('add')}>다른 AI 직접 추가</button></div>
       <div className="desk-fields"><label className="ai-field">서비스<select value={provider} disabled={busy} onChange={e=>choose(e.target.value)}>
