@@ -321,14 +321,15 @@ test('an invalid response or service failure advances within the same draft requ
   vm.runInContext(fs.readFileSync(__dirname+'/../apps-script/StoryScene.gs','utf8'),c);
   c.http_=(url)=>{
     calls.push(url);
-    if(calls.length===1)throw Error('service unavailable');
+    if(calls.length===1)return {candidates:[{content:{parts:[{text:'{"skip":true}'}]}}]};
+    if(calls.length===3)throw Error('service unavailable');
     if(calls.length===2)return {candidates:[{content:{parts:[{text:'invalid json'}]}}]};
     return {choices:[{message:{content:JSON.stringify({slides:[{},{}],caption:'기사 본문\nKBS 뉴스 · @kbsnews'})}}]};
   };
   c.validFlashCopy_=()=>true;
   const d=c.aiDraft_({primary:'gemini'},{gemini:'test',groq:'test'},'기사','지침','kbsnews',[]);
-  assert.equal(calls.length,3);
+  assert.equal(calls.length,4);
   assert.equal(d.caption,'기사 본문\n\n출처 · @kbsnews');
   assert.equal(c.newsroomAiIllustration_({primary:'gemini'},{gemini:'test'},'사물',false),null);
-  assert.equal(calls.length,3);
+  assert.equal(calls.length,4);
 });
