@@ -25,7 +25,7 @@ const services:Record<string,Service>={
 function info(id:string,data:Connections):Service {
   const custom=data.custom[id];
   if(custom)return {name:custom.label,scope:"원고",cost:"무료 계정",kind:"api"};
-  if(id==="openrouter"&&!data.linked)return {...services.openrouter,scope:"원고",detail:"뉴스룸에서 무료 원고 모델을 사용합니다."};
+  if(id==="gemini"&&!data.linked)return {...services.gemini,scope:"원고 · 사진",detail:"등록한 키로 원고와 사진을 함께 처리합니다. 이미지 생성 비용은 수집 설정에서 허용할 수 있습니다."};
   return services[id];
 }
 export default function ServiceSettings({data,busy,save,addForm,initialChoice,initialDelete=false,scheduledUrl,scheduledHelp}:{data:Connections;busy:boolean;save:(input:Change)=>Promise<void>;addForm:ReactNode;initialChoice?:string;initialDelete?:boolean;scheduledUrl?:string;scheduledHelp?:string}){
@@ -95,7 +95,7 @@ function ConnectionForm({id,data,busy,change}:{id:string;data:Connections;busy:b
         onChange={e=>{setTyped(!!e.target.value.trim());setConfirm(false);}} placeholder={linked?"교체할 새 API 키":"발급받은 API 키"}/></label>}
     {s.keyUrl&&<p><a href={s.keyUrl} target="_blank" rel="noreferrer">{s.name} 키 발급</a></p>}
     {checkFree&&<label><input type="checkbox" required checked={confirm} onChange={e=>setConfirm(e.target.checked)}/> 이 키는 결제가 비활성화된 무료 계정의 키입니다.</label>}
-    <button type="submit" className="primary" disabled={busy||(!linked&&!custom&&!typed)||(image&&!typed)||(!image&&!currentModel)}>{image?(linked?"키 교체":"API 키 연결"):"원고 설정 저장"}</button>
+    <button type="submit" className="primary" disabled={busy||(!linked&&!custom&&!typed)||(image&&!typed)||(!image&&!currentModel)}>{image?(linked?"키 교체":"API 키 연결"):"AI 연결 저장"}</button>
     </fieldset></form>
     {id==="openai-image"&&linked&&<div><p>OpenAI 원고 제작 · {textEnabled?"허용":"사용 안 함"}</p>
       <button type="button" disabled={busy} className="secondary" onClick={()=>void change({action:"openaiText",target:id,model:textEnabled?"disabled":"enabled"},textEnabled?"OpenAI 원고 사용을 껐습니다.":"같은 OpenAI 키로 원고에도 API 잔액을 사용합니다.")}>

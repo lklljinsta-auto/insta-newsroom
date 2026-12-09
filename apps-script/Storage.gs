@@ -124,7 +124,17 @@ function setup_(){
   P_().setProperty('NP_TIMER_ID',t.getUniqueId());
 }
 const DESK_HOME_='https://lklljinsta-auto.github.io/insta-newsroom/';
+function collectionSettingsPage_(){
+  const book=book_(), folder=root_(), state=newsroomCycle_(book,Date.now());
+  const template=HtmlService.createTemplateFromFile('CollectionSettings');
+  template.interval=state.interval;
+  template.email=Session.getEffectiveUser().getEmail();
+  template.nativeAi=!legacy_(folder)||P_().getProperty('nativeCutover');
+  template.metered=template.nativeAi&&cfg_(folder).allowMeteredGeminiImages===true;
+  return template.evaluate().setTitle('뉴스룸 수집 주기').addMetaTag('viewport','width=device-width, initial-scale=1');
+}
 function doGet(e){
+  if(e?.parameter?.settings==='collection')return collectionSettingsPage_();
   const nonce=String(e?.parameter?.bridge||'');
   const bridge=/^[a-f0-9-]{36}$/.test(nonce);
   const html=HtmlService.createHtmlOutputFromFile('Workspace').getContent()

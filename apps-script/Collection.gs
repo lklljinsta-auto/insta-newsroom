@@ -115,8 +115,8 @@ function npWrite_(sheet, row, cells, numericCols) {
   numericCols.forEach(function (i) { sheet.getRange(row, i + 1).setValue(cells[i]); });
 }
 
-function npCollect_(installing) {
-  const started = Date.now(), slot = Math.floor(started / NP_QUARTER) * NP_QUARTER;
+function npCollect_(installing, cycle) {
+  const started = Date.now(), slot = (cycle || newsroomCycle_(book_(), started)).slot;
   const stamp = npTime_(slot), sheets = npSheets_();
   const managedId = P_().getProperty('NP_TIMER_ID');
   const timer = !!managedId && npTimers_().some(function (t) { return t.getUniqueId() === managedId; });

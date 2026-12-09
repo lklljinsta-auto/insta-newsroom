@@ -32,14 +32,14 @@ function evidence_(pick){
 }
 function runNewsPick(){
   const deskStarted=Date.now();
-  const slot=Math.floor(Date.now()/NP_QUARTER)*NP_QUARTER;
+  const cycle=newsroomCycle_(book_(),Date.now()),slot=cycle.slot;
   if(CacheService.getUserCache().get('finished-quarter')===String(slot))return;
   const lock=LockService.getUserLock();if(!lock.tryLock(500))return;
   try{
     const props=P_();cleanTransfers_(slot);
     if(props.getProperty('nativeDone')===String(slot)){if(!props.getProperty('nativeTransfers'))CacheService.getUserCache().put('finished-quarter',String(slot),900);return;}
     const folder=root_(),c=cfg_(folder);
-    npCollect_(false);
+    npCollect_(false,cycle);
     const tables=npSheets_(),stamp=npTime_(slot),row=npSlotRow_(tables.picks,1,stamp);
     if(!row){props.setProperty('nativeDone',String(slot));return;}
     const cells=tables.picks.getRange(row,1,1,8).getDisplayValues()[0],journal=npSlotRow_(tables.runs,10,slot);
@@ -59,10 +59,11 @@ function runNewsPick(){
         const candidates=job.draft?[job.pick]:[pick,...ranked.filter(p=>p.id!==pick.id && !npSlotRow_(tables.picks,3,p.id))];
         let draft;
         for(const candidate of candidates){
-          if(Date.now()>=slot+NP_QUARTER)break;
+          if(Date.now()>=cycle.next)break;
           const evidence=evidence_(candidate);if(!evidence)continue;
-          draft=aiDraft_(c,keys,evidence.facts,prompt,candidate.handle);if(!draft)continue;
-          job.photos=savePhotos_(archive,candidate,usablePhotos_(evidence.photos));
+          const photos=usablePhotos_(evidence.photos);
+          draft=aiDraft_(c,keys,evidence.facts,prompt,candidate.handle,photos);if(!draft)continue;
+          job.photos=savePhotos_(archive,candidate,photos);
           job.photoPolicy=PHOTO_POLICY_;
           if(candidate.id!==pick.id){
             npWrite_(tables.picks,row,[stamp,cells[1],candidate.id,'@'+candidate.handle,candidate.views,candidate.text,candidate.url,candidate.published],[4,7]);
@@ -82,11 +83,11 @@ function runNewsPick(){
         if(!job.artworkVerified||job.design!==edition){
           // Containers without a publish request can be discarded when the art changes.
           if(job.design!==edition){job.parent=null;job.children=[];job.artworkVerified=false;save();}
-          artwork_(archive,job,save,info,edition);job.artworkVerified=true;job.status='카드 준비 완료';save();
+          artwork_(archive,job,save,info,edition,c,keys);job.artworkVerified=true;job.status='카드 준비 완료';save();
         }
       }
-      if(c.auto&&c.igId&&keys.instagram&&Date.now()<slot+NP_QUARTER){
-        if(!deliver_(c,keys.instagram,archive,job,save))return;
+      if(c.auto&&c.igId&&keys.instagram&&Date.now()<cycle.next){
+        if(!deliver_(c,keys.instagram,archive,job,save,cycle.next))return;
       }
       props.setProperty('nativeDone',String(slot));
     }catch(e){
