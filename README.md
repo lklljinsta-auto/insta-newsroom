@@ -10,3 +10,9 @@
 - Instagram 토큰과 AI API 키는 계정별로 암호화해 개인 Drive에 저장합니다. Apps Script에는 배포 공통 암호화 비밀값과 Google이 관리하는 사용자별 예약 트리거가 있습니다. 실행 시 GitHub API를 호출하지 않습니다.
 - 카드는 4:5 포토 매거진 형식입니다. 표지에는 전체 화면 이미지와 짧은 제목을 넣고, 추가 1~2장에는 서로 다른 관련 이미지를 담습니다. 상세 기사는 한국어 캡션에 씁니다. 기사 사진의 명암과 색조를 재가공하고, 부족한 이미지는 확인된 기사 내용으로 삽화를 제작합니다.
 - 운영자는 변경된 소스를 이 저장소에 커밋하고 Google Apps Script 웹 앱의 배포 버전을 갱신합니다. 개인 자료를 읽는 서버 코드가 바뀌면 Google 배포 버전도 갱신합니다.
+
+## 운영 소스와 수집 주기
+
+웹 대시보드는 이 저장소의 `ui/`와 `docs/`를 사용합니다. 개인 Drive 웹 앱의 배포 주소는 `ui/drive.ts`에 있습니다. 수집 타이머가 읽는 주기는 로그인한 사용자의 뉴스룸 시트에서 관리합니다. [수집 주기 설정](https://script.google.com/macros/s/AKfycbx-tFCNPrKBTypFOe9UT2jQAC4Ncc9qrH7OEOOlFVDgmo0ASaOYblTB1MZ9qQJiNWqw/exec?settings=collection)
+
+기존 게시 계정은 시트에 연결된 `Code.gs`와 `PublisherClock.gs`가 수집과 재시도를 맡고, `newspick-desk`의 `/api/current-cycle`이 제작과 게시를 처리합니다. 게시 시각은 해당 수집 회차의 제작 완료 시각을 따릅니다. 이 저장소의 변경과 Google 웹 앱 배포, 게시 서버 배포는 각각 확인해야 합니다.

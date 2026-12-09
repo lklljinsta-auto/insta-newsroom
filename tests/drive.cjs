@@ -181,7 +181,7 @@ test('article selection and private artwork proceed when no usable photo exists'
   let drafted=0,painted=0,saved;
   const draft={slides:[{title:'기사 제목',body:''},{title:'확인된 내용',body:'상세 기사'}],caption:'기사 요약'};
   const noop=()=>{};Object.assign(c,{
-    P_:()=>props,cleanTransfers_:noop,root_:()=>({}),cfg_:()=>({primary:'gemini',auto:false}),npCollect_:noop,
+    P_:()=>props,cleanTransfers_:noop,root_:()=>({}),book_:()=>({getSheetByName:()=>null}),cfg_:()=>({primary:'gemini',auto:false}),npCollect_:noop,
     npSheets_:()=>({picks:{getRange:()=>({getDisplayValues:()=>[['시각','',story.id,story.handle,'100',story.text,story.url,String(now)]]})},runs:{}}),
     npTime_:()=> '2026-12-07 12:00:00',npSlotRow_:(_t,col)=>col===1?1:0,sub_:()=>({}),readJson_:(_a,_b,v)=>v,
     writeJson_:(_a,_b,v)=>saved=v,secrets_:()=>({gemini:'placeholder'}),instructions_:()=>'',evidence_:()=>({facts:'검증된 사실',photos:[]}),
@@ -289,4 +289,46 @@ test('composer routes edits to the connected newsroom without reading its cards 
   c.composer_('owner',null);assert.equal(calls.length,1);
   c.composer_('owner',{action:'delete',target:'custom-1',revision:'r2',folder:'different',namespace:'bogus'});
   assert.deepEqual(calls.at(-1),{folder:'owner-folder',namespace:'legacy',action:'delete',revision:'r2',target:'custom-1'});
+});
+
+test('collection interval edits preserve the current slot and use the new minute grid',()=>{
+  let now=19*60000,rows=null;
+  const sheet={getRange:()=>({getValues:()=>[rows[1]],setValues:value=>{rows=value;}})};
+  const book={getSheetByName:()=>rows?sheet:null,insertSheet:()=>sheet};
+  const c=context({Date:{now:()=>now},SpreadsheetApp:{flush(){}}});
+  const at=minutes=>c.newsroomCycle_(book,minutes*60000);
+  assert.equal(at(19).slot,15*60000);
+  assert.throws(()=>c.saveNewsroomInterval_(book,0));
+  assert.throws(()=>c.saveNewsroomInterval_(book,1.5));
+  const result=c.saveNewsroomInterval_(book,7);
+  assert.equal(result.next,22*60000);
+  assert.equal(at(21).slot,15*60000);
+  assert.equal(at(22).slot,22*60000);
+  assert.equal(at(30).slot,29*60000);
+  now=30*60000;
+  c.saveNewsroomInterval_(book,1);
+  assert.equal(at(30).slot,29*60000);
+  assert.equal(at(31).slot,31*60000);
+});
+test('copied credit is removed while article facts and the YouTube URL reach the model',()=>{
+  const c=context();
+  const raw='기사 본문입니다.\nKBS 뉴스 · @kbsnews\nhttps://youtu.be/abc';
+  assert.equal(c.newsroomCopyInput_(raw,'kbsnews'),'기사 본문입니다.\nhttps://youtu.be/abc');
+  assert.equal(c.newsroomCopyBody_(raw+'\n출처 · @kbsnews','kbsnews'),'기사 본문입니다.');
+});
+test('an invalid response or service failure advances within the same draft request',()=>{
+  const c=context(),calls=[];
+  vm.runInContext(fs.readFileSync(__dirname+'/../apps-script/StoryScene.gs','utf8'),c);
+  c.http_=(url)=>{
+    calls.push(url);
+    if(calls.length===1)throw Error('service unavailable');
+    if(calls.length===2)return {candidates:[{content:{parts:[{text:'invalid json'}]}}]};
+    return {choices:[{message:{content:JSON.stringify({slides:[{},{}],caption:'기사 본문\nKBS 뉴스 · @kbsnews'})}}]};
+  };
+  c.validFlashCopy_=()=>true;
+  const d=c.aiDraft_({primary:'gemini'},{gemini:'test',groq:'test'},'기사','지침','kbsnews',[]);
+  assert.equal(calls.length,3);
+  assert.equal(d.caption,'기사 본문\n\n출처 · @kbsnews');
+  assert.equal(c.newsroomAiIllustration_({primary:'gemini'},{gemini:'test'},'사물',false),null);
+  assert.equal(calls.length,3);
 });

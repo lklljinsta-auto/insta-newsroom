@@ -1,3 +1,25 @@
+function newsroomCycle_(book, now) {
+  const sheet = book.getSheetByName('수집 설정');
+  const row = sheet ? sheet.getRange('A2:C2').getValues()[0] : [];
+  const interval = Number(row[0]) || 15;
+  const step = interval * 60000;
+  const anchor = Number(row[1]) || 0;
+  const first = Number(row[2]) || anchor;
+  const slot = now < first ? anchor : first + Math.floor((now - first) / step) * step;
+  return {interval, slot, next: now < first ? first : slot + step};
+}
+function saveNewsroomInterval_(book, value) {
+  const interval = Number(value);
+  if (!Number.isSafeInteger(interval) || interval < 1 || !Number.isSafeInteger(Date.now() + interval * 60000)) throw Error('수집 주기를 분 단위의 양의 정수로 입력하세요.');
+  const now = Date.now(), current = newsroomCycle_(book, now);
+  if (current.interval === interval) return current;
+  const step = interval * 60000;
+  const next = current.slot + (Math.floor((now - current.slot) / step) + 1) * step;
+  const sheet = book.getSheetByName('수집 설정') || book.insertSheet('수집 설정');
+  sheet.getRange('A1:C2').setValues([['수집 주기(분)', '기준 수집 시각(ms)', '변경 후 첫 수집 시각(ms)'], [interval, current.slot, next]]);
+  SpreadsheetApp.flush();
+  return {interval, slot: current.slot, next};
+}
 // All browser data operations resolve a folder through the signed-in Google user.
 function requireDeskUser_(expected) {
   const email = Session.getEffectiveUser().getEmail();
@@ -32,10 +54,10 @@ function deskSnapshot_(book,root,legacy) {
   const archived=legacy?readJson_(settings,'수집 계정.json',[]):[];
   const previous=new Map((Array.isArray(archived)?archived:[]).map(a=>[a.handle,a]));
   for(const account of accounts){const a=previous.get(account.handle);if(a){account.last_checked=a.last_checked||null;account.last_status=a.last_status||null;}}
-  const latest=runs[0], now=Date.now();
+  const latest=runs[0], now=Date.now(), cycle=newsroomCycle_(book,now);
   const snap=readJson_(settings,'최근 회차 후보.json',null);
   return {accounts,runs,picks,now,sheetUrl:book.getUrl(),snapshot:snap?.slot===latest?.slot?snap:null,
-    schedule:{status:legacy?(latest?.timer&&now-latest.finished<35*60000?'active':'pending'):(npTimers_().length?'active':'unavailable'),interval:15}};
+    schedule:{status:legacy?(latest?.timer&&now-latest.finished<(cycle.interval+20)*60000?'active':'pending'):(npTimers_().length?'active':'unavailable'),interval:cycle.interval,next:cycle.next}};
 }
 function deskAccountChange_(book,input){
   const sh=book.getSheetByName('수집 계정'),handle=String(input.handle||'').trim().replace(/^@/,'').toLowerCase();
@@ -88,6 +110,12 @@ function deskAction(expected,method,params) {
   if(method==='card'&&Number.isSafeInteger(p.slot))return cachedDeskPreview_(p);
   if(['accounts','configure','templateSave','collect'].includes(method))clearDeskSeed_();
   if(method==='configure'&&p.action==='composer')return composer_(expected,p.change);
+  if(method==='configure'&&p.action==='geminiImageBilling')return locked_(()=>{
+    const folder=root_();if(legacy_(folder)&&!P_().getProperty('nativeCutover'))throw Error('기존 게시 서버에서는 결제 설정을 변경할 수 없습니다.');
+    if(typeof p.enabled!=='boolean')throw Error('결제 설정을 확인하세요.');
+    const config=cfg_(folder);config.allowMeteredGeminiImages=p.enabled;writeJson_(sub_(folder,'설정'),'운영 설정.json',config);return {enabled:p.enabled};
+  });
+  if(method==='configure'&&p.action==='collectionInterval')return locked_(()=>saveNewsroomInterval_(book_(),p.interval));
   if(method==='configure')return configure(p);
   if(method==='templateScan')return previewTemplateFolder(String(p.path||''));
   if(method==='templateSave')return saveTemplateSettings(p);
@@ -96,9 +124,9 @@ function deskAction(expected,method,params) {
   if(method==='accounts')return locked_(()=>deskAccountChange_(book,p));
   if(method==='card')return deskCard_(book,root,String(p.id||''),p.page);
   if(method==='collect'){
-    if(legacy){const sh=book.getSheetByName('수집 회차');if(!npSlotRow_(sh,10,Math.floor(Date.now()/NP_QUARTER)*NP_QUARTER))throw Error('현재 회차는 기존 15분 타이머가 수집 중입니다.');}
+    if(legacy){const sh=book.getSheetByName('수집 회차');if(!npSlotRow_(sh,10,newsroomCycle_(book,Date.now()).slot))throw Error('현재 회차는 자동 타이머가 수집 중입니다.');}
     else runNewsPick();
-    return {done:true,slot:Math.floor(Date.now()/NP_QUARTER)*NP_QUARTER};
+    return {done:true,slot:newsroomCycle_(book,Date.now()).slot};
   }
   throw Error('지원하지 않는 뉴스룸 작업입니다.');
 }

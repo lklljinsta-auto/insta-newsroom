@@ -419,6 +419,20 @@ function Newsroom({account,entryError,refreshIdentity,retry,login}:{
     return tabs.some(t => t.key === requested) ? requested as Tab : "overview";
   });
   const [data, setData] = useState<Snapshot | null>(account?.snapshot??null);
+  const [intervalInput,setIntervalInput]=useState("");
+  const [savingInterval,setSavingInterval]=useState(false);
+  async function saveInterval(event:FormEvent<HTMLFormElement>){
+    event.preventDefault();
+    const interval=Number(intervalInput);
+    if(savingInterval || !Number.isSafeInteger(interval) || interval<1)return;
+    setSavingInterval(true);setError("");setNotice("");
+    try{
+      const result=await rpc('configure',{action:'collectionInterval',interval});
+      setData(current=>current?{...current,schedule:{...current.schedule,interval:result.interval}}:current);
+      setIntervalInput("");setNotice('수집 주기를 '+result.interval+'분으로 저장했습니다.');
+    }catch(error){setError(readableError(error));}
+    finally{setSavingInterval(false);}
+  }
   const [timer, setTimer] = useState<number | null>(account?.snapshot?.now??null);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
@@ -773,11 +787,15 @@ function Newsroom({account,entryError,refreshIdentity,retry,login}:{
                 <Metric
                   icon={<Timer size={19} />}
                   label="수집 주기"
-                  value="15"
+                  value={data ? String(data.schedule.interval) : "—"}
                   unit="분"
                   detail={scheduleText}
                 />
               </div>
+              {data&&<form onSubmit={saveInterval} className="panel desk-fields">
+                <label>수집 주기(분) <input aria-label="수집 주기(분)" type="number" min="1" step="1" required value={intervalInput} placeholder={String(data.schedule.interval)} onChange={e=>setIntervalInput(e.target.value)} /></label>{" "}
+                <button type="submit" className="secondary" disabled={savingInterval||!intervalInput}>{savingInterval?'저장 중':'수집 주기 저장'}</button>
+              </form>}
               <div className="dashboard-grid">
                 <section className="feature">
                   <div className="feature-top">

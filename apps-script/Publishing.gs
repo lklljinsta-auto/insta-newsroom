@@ -21,8 +21,8 @@ function transferUrl_(folder,job,i){
   const resource=f.getResourceKey();
   return 'https://drive.usercontent.google.com/download?export=download&confirm=t&id='+encodeURIComponent(f.getId())+(resource?'&resourcekey='+encodeURIComponent(resource):'');
 }
-function deliver_(c,token,folder,job,save){
-  if(!c.auto||!c.igId||!token||Date.now()>=job.slot+NP_QUARTER)return false;
+function deliver_(c,token,folder,job,save,deadline){
+  if(!c.auto||!c.igId||!token||Date.now()>=(deadline||job.slot+NP_QUARTER))return false;
   if(job.target&&job.target!==c.igId)throw Error('게시 대상 계정이 변경되었습니다.');
   job.target=c.igId;
   const meta=(path,params,post)=>graph_(c.login,token,path,params,post);
@@ -43,7 +43,7 @@ function deliver_(c,token,folder,job,save){
     if(!job.children.every(ready))return false;
     job.parent=id(meta(c.igId+'/media',{media_type:'CAROUSEL',children:job.children.join(','),caption:job.draft.caption},true));save();
   }
-  if(!ready(job.parent)||Date.now()>=job.slot+NP_QUARTER)return false;
+  if(!ready(job.parent)||Date.now()>=(deadline||job.slot+NP_QUARTER))return false;
   job.sent=true;job.status='Meta 게시 확인 중';save();
   job.mediaId=id(meta(c.igId+'/media_publish',{creation_id:job.parent},true));job.status='게시 완료';save();
   cleanTransfers_(job.slot,true);return true;

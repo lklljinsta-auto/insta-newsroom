@@ -89,7 +89,42 @@ function artworkEdition_(info,job){
   const spec=JSON.stringify([FLASH_EDITION_,info.format,info.selection.map(f=>f&&[f.id,f.revision]),job.pick.id,job.pick.handle,job.draft.slides,job.photos?.map(p=>p.id)]);
   return FLASH_EDITION_+'-'+Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256,spec,Utilities.Charset.UTF_8).map(n=>(n&255).toString(16).padStart(2,'0')).join('').slice(0,32);
 }
-function artwork_(folder,job,save,info,edition){
+function newsroomAiIllustration_(config,keys,description,needsRealPhoto){
+  if(needsRealPhoto!==false)return null;
+  const prompt='기사 주제와 관련된 사물이나 장소의 세로 4:5 배경 사진. 사람, 얼굴, 문자, 로고 및 실제 사건의 재현 장면은 넣지 않는다. 주제: '+String(description).slice(0,320);
+  for(const provider of [...new Set([config.primary,'openrouter','gemini'])]){
+    if(!keys[provider])continue;
+    try{
+      if(provider==='gemini'&&config.allowMeteredGeminiImages===true){
+        const data=http_('https://generativelanguage.googleapis.com/v1beta/models/gemini-3.1-flash-image:generateContent',{method:'post',headers:{'x-goog-api-key':keys.gemini},contentType:'application/json',timeoutSeconds:25,payload:JSON.stringify({contents:[{parts:[{text:prompt}]}],generationConfig:{responseModalities:['TEXT','IMAGE']}})});
+        for(const part of data.candidates?.[0]?.content?.parts||[]){
+          const blob=newsroomImageBlob_(part.inlineData?.mimeType,part.inlineData?.data);
+          if(blob)return blob;
+        }
+      }else if(provider==='openrouter'){
+        const listing=http_('https://openrouter.ai/api/v1/models?output_modalities=image',{method:'get',timeoutSeconds:7});
+        const free=(listing.data||[]).filter(m=>typeof m.id==='string'&&m.id.endsWith(':free')&&m.architecture?.output_modalities?.includes('image'));
+        for(const model of free){
+          try{
+            const result=http_('https://openrouter.ai/api/v1/chat/completions',{method:'post',headers:{Authorization:'Bearer '+keys.openrouter},contentType:'application/json',timeoutSeconds:25,payload:JSON.stringify({model:model.id,modalities:model.architecture.output_modalities.includes('text')?['image','text']:['image'],messages:[{role:'user',content:prompt}]})});
+            const uri=result.choices?.[0]?.message?.images?.[0]?.image_url?.url||'';
+            const m=/^data:(image\/(?:png|jpeg));base64,(.+)$/.exec(uri);
+            const blob=m&&newsroomImageBlob_(m[1],m[2]);if(blob)return blob;
+          }catch(error){continue;}
+        }
+      }
+    }catch(error){continue;}
+  }
+  return null;
+}
+function newsroomImageBlob_(mime,data){
+  if(!['image/jpeg','image/png'].includes(mime)||typeof data!=='string'||data.length>16000000)return null;
+  const bytes=Utilities.base64Decode(data);if(bytes.length<24)return null;
+  const size=mime==='image/jpeg'?jpegSize_(bytes):pngSize_(bytes);
+  if(!size||size[0]<480||size[1]<480||size[0]*size[1]>25000000)return null;
+  return Utilities.newBlob(bytes,mime);
+}
+function artwork_(folder,job,save,info,edition,c,keys){
   if(job.draft.slides.length!==2||job.photoPolicy!==PHOTO_POLICY_||(job.photos||[]).some(p=>p.treatment!==PHOTO_POLICY_))throw Error('원고 두 장과 기사 이미지 재가공 상태를 확인하세요.');
   const photos=(job.photos||[]).map(p=>DriveApp.getFileById(private_(p.id,folder.getId())).getBlob());
   if(!job.deck||job.design!==edition){
@@ -105,7 +140,8 @@ function artwork_(folder,job,save,info,edition){
       let illustration;
       if(!photos.length){
         const scene=storyScene_(job.pick,[card,job.draft.slides[1-i]]);
-        illustration={blob:bitmapPng_(editorialSceneBitmap_(scene)),text:scene.primitives.filter(p=>p[0]==='text')};
+        const generated=c&&keys&&newsroomAiIllustration_(c,keys,card.title,job.draft.requiresRealPhoto);
+        illustration=generated?{blob:generated,text:[]}:{blob:bitmapPng_(editorialSceneBitmap_(scene)),text:scene.primitives.filter(p=>p[0]==='text')};
       }
       const slide=deck.appendSlide(SlidesApp.PredefinedLayout.BLANK);
       flashPage_(slide,card,i+1,photos,'출처 · @'+job.pick.handle,w,h,layers[i],illustration);
